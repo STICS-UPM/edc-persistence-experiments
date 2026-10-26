@@ -1,0 +1,12 @@
+# Experiment outputs (raw JTL, logs, summaries); archived separately when the study is published
+experiments/
+# Regenerable with dataset/generate_assets.py (hashes recorded in each manifest)
+dataset/generated/
+# Pinned JMeter download (scripts/install_jmeter.sh)
+.tools/
+# Local credentials; only the template is versioned
+env/*.properties
+!env/*.properties.example
+# Python
+__pycache__/
+*.py[cod]
