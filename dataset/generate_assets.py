@@ -48,7 +48,7 @@ import json
 import sys
 from pathlib import Path
 
-GENERATOR_VERSION = "4.0.0"
+GENERATOR_VERSION = "4.1.0"
 HERE = Path(__file__).resolve().parent
 DEFAULT_CALIBRATION = HERE / "calibration.json"
 SIZE_CLASSES = ("small", "medium", "large", "xlarge")
