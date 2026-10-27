@@ -25,12 +25,13 @@ the experiments separate from the framework.
 | | |
 |---|---|
 | Systems | vanilla EDC 0.15.1 control plane with: in-memory stores (**baseline**), EDC SQL stores on PostgreSQL, SPARQL triplestore stores (next) |
-| Factor: asset size | `small`, `medium`, `large`: exact bytes of the serialized asset, at the P10, P90 and maximum of a real catalogue |
+| Factor: asset size | `small`, `medium`, `large`: exact bytes of the serialized asset, at the P10, P90 and maximum of a real catalogue; `xlarge` (16 KB): sensitivity level outside the real range |
 | Factor: number of assets | 10, 50, 100 |
 | Factor: concurrency | 1, 5, 10 threads (combinations with more threads than assets are skipped) |
 | Factor: operation | create (S1/S2); read, update, delete, and mixed loads follow |
 | Responses | latency p50/p95/p99, throughput, error rate, consistency (successful operations == assets) |
-| Protocol | warm-up, 5 repetitions per configuration, clean store before each run, shuffled run order with a fixed seed |
+| Protocol | warm-up, 10 repetitions per configuration, clean store before each run, shuffled run order with a fixed seed |
+| Analysis | latency percentiles pooled over the repetitions (5 or 10, `--max-rep`); throughput as the median across repetitions |
 
 **Why size is measured in bytes.** Both stores persist each asset as one
 serialized JSON document: a JSON column in PostgreSQL, and a single JSON
@@ -173,6 +174,11 @@ only difference between classes:
 | small | 1,522 B | P10 (lower end of the typical range) |
 | medium | 1,936 B | P90 (upper end of the typical range) |
 | large | 4,042 B | max (the largest real asset) |
+| xlarge | 16,384 B | none: a sensitivity level, ~4× the largest real asset |
+
+`xlarge` is not a realistic size. The real range is narrow (80 % of the assets
+are between 1.5 and 1.9 KB), so a result like "size has no effect" is only
+credible if the stores were also exposed to a clearly larger payload.
 
 The real minimum (1,127 B) can't be reached with the typical shape (1,453 B
 with an empty description; the smallest records lack optional properties),
@@ -221,12 +227,12 @@ cp env/inesdata.properties.example env/inesdata.properties && export BENCH_PASSW
 scripts/run_create.sh -e env/inesdata.properties
 ```
 
-Options (defaults in brackets): `-z` size classes [`small medium large`], `-n`
+Options (defaults in brackets): `-z` size classes [`small medium large xlarge`], `-n`
 asset counts [`10 50 100`], `-t` thread counts [`1 5 10`], `-r` repetitions
-[5], `-w` warm-up runs per configuration [1], `-o` run-order seed, `-p` pause
-between runs in seconds [5]. The default matrix has 27 configurations
-(3 × 3 × 3), that is 162 runs per system with the default warm-up and
-repetitions.
+[10], `-w` warm-up runs per configuration [1], `-o` run-order seed, `-p` pause
+between runs in seconds [5]. The default matrix has 36 configurations
+(4 × 3 × 3), that is 396 runs per system with the default warm-up and
+repetitions (about 80 minutes per system on the benchmark VM).
 
 Use a test connector: every run creates and deletes `stics-bench-*` assets.
 A Keycloak password is only written to a temporary properties file with 600
@@ -250,9 +256,12 @@ git-ignored folder):
 
 To compare stores, run the same matrix against each system, changing only
 the `env/` file. `analysis/compare.py` matches the configurations of every
-system, takes the median across repetitions of p50/p95/p99 and throughput, and
-writes each system's ratio to the baseline in `comparison.csv`; repetitions
-with errors or inconsistent counts are reported, not dropped.
+system, computes p50/p95/p99 over the latencies of all repetitions together
+(with N=10 one repetition has only 10 samples, so its own p95 is in practice
+its slowest request), takes the median throughput across repetitions, and
+writes each system's ratio to the baseline in `comparison.csv`. `--max-rep 5`
+analyses the first 5 repetitions only. Repetitions with errors or inconsistent
+counts are reported, not dropped.
 
 ## Upcoming Scenarios
 

@@ -17,6 +17,8 @@ Size classes (default quantiles, change them with --class-quantiles):
   small   P10  of the real distribution (lower end of the typical range)
   medium  P90  of the real distribution (upper end of the typical range)
   large   max  of the real distribution (the largest real asset)
+  xlarge  16,384 bytes: NOT a realistic size, a sensitivity level ~4x the largest real
+          asset, to check whether the stores respond to size at all
 
 The real minimum can't be used: an asset with the typical shape is already above it with
 an empty description (the smallest real records lack optional properties). P10 and the
@@ -49,8 +51,9 @@ from pathlib import Path
 GENERATOR_VERSION = "4.0.0"
 HERE = Path(__file__).resolve().parent
 DEFAULT_CALIBRATION = HERE / "calibration.json"
-SIZE_CLASSES = ("small", "medium", "large")
-DEFAULT_CLASS_QUANTILES = "small=p10,medium=p90,large=max"
+SIZE_CLASSES = ("small", "medium", "large", "xlarge")
+# A class maps to a quantile of the real distribution or to a fixed number of bytes.
+DEFAULT_CLASS_QUANTILES = "small=p10,medium=p90,large=max,xlarge=16384"
 DEFAULT_DATA_BASE_URL = "http://bench-data:8080/assets"
 SEED = "edc-persistence-experiments"
 
@@ -173,9 +176,11 @@ def parse_class_quantiles(spec: str, sizes: dict) -> dict:
     mapping = dict(item.split("=", 1) for item in spec.split(","))
     if set(mapping) != set(SIZE_CLASSES):
         raise SystemExit(f"--class-quantiles must define {', '.join(SIZE_CLASSES)}")
-    unknown = {q for q in mapping.values() if q not in sizes or q in ("n", "mean")}
+    unknown = {q for q in mapping.values()
+               if not q.isdigit() and (q not in sizes or q in ("n", "mean"))}
     if unknown:
-        raise SystemExit(f"unknown quantiles {unknown}; available: {', '.join(sizes)}")
+        raise SystemExit(f"unknown quantiles {unknown}; available: {', '.join(sizes)} "
+                         "or a number of bytes")
     return mapping
 
 
@@ -188,7 +193,7 @@ def write(path: Path, payload: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--size-class", choices=SIZE_CLASSES, default="medium",
-                        help="which quantile of the real size distribution (default: medium)")
+                        help="size class (default: medium)")
     parser.add_argument("--count", type=int, default=10, help="number of assets (default: 10)")
     parser.add_argument("--class-quantiles", default=DEFAULT_CLASS_QUANTILES,
                         help=f"size class to quantile mapping (default: {DEFAULT_CLASS_QUANTILES})")
@@ -205,7 +210,9 @@ def main(argv: list[str] | None = None) -> int:
     calibration_bytes = args.calibration.read_bytes()
     calibration = json.loads(calibration_bytes)
     quantile = parse_class_quantiles(args.class_quantiles, calibration["size_bytes"])[args.size_class]
-    target = calibration["size_bytes"][quantile]
+    target = int(quantile) if quantile.isdigit() else calibration["size_bytes"][quantile]
+    if quantile.isdigit():
+        quantile = "fixed"  # sensitivity level, outside the real distribution
 
     out_dir = args.out / f"{args.id_prefix}-{args.size_class}-n{args.count}-{target}B"
     (out_dir / "create").mkdir(parents=True, exist_ok=True)
@@ -257,8 +264,10 @@ def main(argv: list[str] | None = None) -> int:
         "files": dict(sorted(files.items())),
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"{out_dir}\n{args.count} {args.size_class} assets of {target} bytes ({quantile} of "
-          f"the real distribution), dataset_sha256={dataset_sha}")
+    origin = ("fixed size, outside the real distribution" if quantile == "fixed"
+              else f"{quantile} of the real distribution")
+    print(f"{out_dir}\n{args.count} {args.size_class} assets of {target} bytes ({origin}), "
+          f"dataset_sha256={dataset_sha}")
     return 0
 
 

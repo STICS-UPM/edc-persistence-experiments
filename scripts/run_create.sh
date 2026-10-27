@@ -16,10 +16,10 @@ BENCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_ROOT="$(git -C "${BENCH_DIR}" rev-parse --show-toplevel)"
 
 ENV_FILE=""
-SIZES="small medium large"
+SIZES="small medium large xlarge"
 COUNTS="10 50 100"
 THREADS="1 5 10"
-REPS=5
+REPS=10
 WARMUP=1
 ORDER_SEED=20261022
 PAUSE=5

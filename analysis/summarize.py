@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
                      "asset_bytes_median": bytes_median, "asset_count": expected,
                      "threads": int(match["threads"]), "rep": int(match["rep"]), **stats,
                      "consistent": ok == expected})
-    order = {"small": 0, "medium": 1, "large": 2}
+    order = {"small": 0, "medium": 1, "large": 2, "xlarge": 3}
     rows.sort(key=lambda r: (order.get(r["size_class"], 9), r["asset_count"], r["threads"], r["rep"]))
     if not rows:
         print("No measured runs found", file=sys.stderr)
