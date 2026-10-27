@@ -12,9 +12,8 @@ compare those responses across stores against the baseline.
 
 > **Status: work in progress.** The design below is being refined with the
 > paper's authors. First target: baseline (in-memory persistence) vs
-> PostgreSQL. Open decisions: whether assets are synthetic (with sizes
-> calibrated on the real catalogue) or real metadata, and which EDC runtime is
-> measured.
+> PostgreSQL, both on a vanilla EDC 0.15.1 runtime (`runtime/`). Assets are
+> synthetic, with sizes calibrated on a real catalogue.
 
 This repository started as a folder of the
 [STICS dataspace framework](https://github.com/STICS-UPM/stics-dataspace-framework)
@@ -25,8 +24,8 @@ the experiments separate from the framework.
 
 | | |
 |---|---|
-| Systems | baseline (to be confirmed), PostgreSQL store, SPARQL triplestore store |
-| Factor: asset size | `small`, `medium`, `large` (bytes of the serialized asset, from real metadata) |
+| Systems | vanilla EDC 0.15.1 control plane with: in-memory stores (**baseline**), EDC SQL stores on PostgreSQL, SPARQL triplestore stores (next) |
+| Factor: asset size | `small`, `medium`, `large`: exact bytes of the serialized asset, at the P10, P90 and maximum of a real catalogue |
 | Factor: number of assets | 10, 50, 100 |
 | Factor: concurrency | 1, 5, 10 threads (combinations with more threads than assets are skipped) |
 | Factor: operation | create (S1/S2); read, update, delete, and mixed loads follow |
@@ -39,6 +38,20 @@ literal (`edc:json11Serialization`) in the SPARQL store, which writes three
 triples per asset regardless of how many properties it has. The payload size
 is therefore what the stores actually handle; the asset's topic is irrelevant.
 
+**Why one vanilla runtime.** The systems differ only in the store
+implementations: same EDC version (0.15.1, the version the triplestore
+extension targets), same extensions, same JVM image, heap and CPU/memory caps.
+Measuring our INESData connectors instead would add their own extensions,
+Keycloak and the deployment's network to every measurement, and the baseline
+would not be the same connector with another store. INESData remains the plan
+B if a result must be shown on a production connector.
+
+**Why synthetic assets.** Real metadata ties the benchmark to a third party's
+content (non-English, without a declared licence for the metadata records, and
+able to change or go offline). Synthetic assets keep what matters to a store,
+the size and the shape of the serialized asset, calibrated on the real
+catalogue, and make every byte reproducible.
+
 **Why transfers don't copy data.** The transferred bytes never go through the
 store. What is persisted is state: negotiations, agreements, transfer
 processes, and EDR entries. Scenarios involving transfers measure that state
@@ -48,21 +61,58 @@ trivial local data endpoint.
 ## Structure
 
 ```
-dataset/fetch_sk_catalog.py    freezes a snapshot of the Slovak national catalogue (SPARQL, needs network)
-dataset/sources/sk-catalog/    the committed snapshot the benchmark runs on
-dataset/generate_assets.py     builds EDC asset payloads of a size class from the snapshot (offline)
-jmeter/S1_S2_create_assets.jmx S1 (sequential) / S2 (parallel): asset creation
-scripts/install_jmeter.sh      downloads the pinned JMeter 5.6.3 and verifies its SHA-512 (into .tools/)
-scripts/run_create.sh          runs the factor matrix and stores the results
-analysis/summarize.py          summarizes the JTL files into summary.csv
-env/stics.properties.example   template for the target environment (no password)
+runtime/                        vanilla EDC 0.15.1 control plane: Gradle build, Dockerfile, docker-compose (memory / postgres)
+dataset/fetch_sk_catalog.py     freezes a snapshot of the Slovak national catalogue (SPARQL, needs network)
+dataset/sources/sk-catalog/     the committed snapshot the calibration is derived from
+dataset/calibrate.py            derives calibration.json (size distribution and shape of real assets) from the snapshot
+dataset/calibration.json        aggregate statistics only, no record content
+dataset/generate_assets.py      builds synthetic asset payloads of a size class from the calibration (offline)
+jmeter/S1_S2_create_assets.jmx  S1 (sequential) / S2 (parallel): asset creation
+scripts/install_jmeter.sh       downloads the pinned JMeter 5.6.3 and verifies its SHA-512 (into .tools/)
+scripts/run_create.sh           runs the factor matrix against one target and stores the results
+scripts/run_comparison.sh       runs the same matrix against each local variant, each on a fresh stack
+analysis/summarize.py           summarizes the JTL files into summary.csv
+analysis/compare.py             compares systems against the baseline (comparison.csv)
+env/*.properties.example        targets: edc-memory, edc-postgres (API key), inesdata (Keycloak, no password)
 ```
+
+## Runtime
+
+`runtime/` builds the EDC 0.15.1 control plane twice from the same Gradle
+project, without any code of our own:
+
+| Variant | Dependencies | Stores |
+|---|---|---|
+| `memory` (baseline) | `controlplane-base-bom` + `iam-mock` | EDC's default in-memory stores |
+| `postgres` | the same + `controlplane-feature-sql-bom` | EDC SQL stores (assets, policies, contract definitions, negotiations, transfers, EDRs, leases...) on PostgreSQL 16.10 |
+
+`iam-mock` replaces the dataspace identity (DCP), which is outside the scope
+of a persistence benchmark. The management API is protected with EDC's
+token-based auth (static `X-Api-Key`), so no Keycloak is involved.
+
+```bash
+cd runtime
+docker compose --profile memory up -d --build     # or --profile postgres
+```
+
+The images are built from source in a pinned JDK image and run on a pinned
+JRE image (both by digest), with the same heap (`-Xms1g -Xmx1g`) and the same
+caps (2 CPUs, 2 GiB) for the connector. In the `postgres` variant the database
+is an extra container with its own caps (2 CPUs, 2 GiB, default configuration,
+no tuning, no volume): its cost is part of the system under test. EDC creates
+its tables at start-up (`edc.sql.schema.autocreate`). Both variants expose the
+management API on `127.0.0.1:29193/management` (`BENCH_MGMT_PORT`), so only
+one runs at a time and the benchmark target doesn't change between systems.
+The container healthcheck uses the observability API, which doesn't touch
+the stores.
+
+Only the control plane is built: S1–S7 don't need a data plane. S8
+(negotiation/transfer) will add one.
 
 ## Dataset
 
-Assets are built from **real** metadata of the *Národný katalóg otvorených dát*
-(`data.slovensko.sk`, DCAT-AP), queried through its public SPARQL endpoint
-`https://data.slovensko.sk/api/sparql`.
+Assets are **synthetic**, calibrated on **real** metadata of the *Národný
+katalóg otvorených dát* (`data.slovensko.sk`, DCAT-AP).
 
 ### Snapshot (run once, committed)
 
@@ -70,7 +120,8 @@ Assets are built from **real** metadata of the *Národný katalóg otvorených d
 python3 dataset/fetch_sk_catalog.py
 ```
 
-It downloads the whole eligible population: datasets with a Slovak title, a
+It downloads the whole eligible population through the public SPARQL endpoint
+`https://data.slovensko.sk/api/sparql`: datasets with a Slovak title, a
 description, and at least one downloadable distribution licensed **CC BY 4.0
 or CC0** according to the catalogue's *terms of use*. Records are ordered by
 IRI, and the snapshot stores the exact SPARQL queries, their hash, the
@@ -80,19 +131,18 @@ deterministically.
 Current snapshot: `snapshot-2026-10-22.json.gz`, 17,131 datasets (2.9 MB),
 `records_sha256 = 8d566614d560da697d8284bf292078e3b0322ac0650bb3a6e4024b881413dc12`.
 
-### Assets (offline, deterministic)
+### Calibration (offline, committed)
 
 ```bash
-python3 dataset/generate_assets.py --size-class large --count 50
+python3 dataset/calibrate.py
 ```
 
-Each record is mapped to an EDC Management API v3 asset that keeps its
-original metadata (title, description, keywords, publisher, dates,
-periodicity, NUTS coverage, licence, format, landing page) and its provenance
-(`dct:source` = the dataset's IRI in the catalogue). The connector's
-validator rejects assets without keywords, so the 93 records without any are
-left out instead of being given invented ones: the population is **17,038
-assets**.
+Every record is mapped to the EDC Management API v3 asset our connectors
+would publish for it. The connector's validator rejects assets without
+keywords, so the 93 records without any are left out: the population is
+**17,038 assets**. `calibration.json` keeps only aggregate statistics, so it
+(and the synthetic datasets) can be published even though the catalogue
+declares no licence for its metadata records:
 
 Size of the population (bytes of the compact JSON create payload):
 
@@ -100,31 +150,45 @@ Size of the population (bytes of the compact JSON create payload):
 |---|---|---|---|---|
 | 1,127 | 1,522 | 1,554 | 1,936 | 4,042 |
 
-Real DCAT metadata is small and homogeneous: most of each asset is fixed
-structure (context, licence and theme IRIs), and the median description is
-only 47 bytes. Within the real range, size varies by at most ×3.6.
+Shape of a typical asset: the optional properties present in at least half of
+the records (media type, modification date, periodicity, format, theme,
+spatial coverage) and the median number of values of the multi-valued ones
+(1 keyword, 1 theme, 2 spatial IRIs). The median description is 47 bytes.
 
-Each size class is a fixed pool of 100 assets (`--pool-size`): the 100
-smallest, the 100 closest to the median, and the 100 largest. N assets are
-drawn from the pool by systematic sampling over its size ranks, so **the size
-distribution of a class doesn't change with N** (otherwise "the N largest"
-would get smaller on average as N grows and size would be confounded with the
-number of assets). Selections are nested (N=10 ⊂ N=50 ⊂ N=100).
+### Assets (offline, deterministic)
 
-| Class | Median bytes (N = 10 / 50 / 100) | Range (N = 100) |
+```bash
+python3 dataset/generate_assets.py --size-class large --count 50
+```
+
+Every asset has the typical shape, English text drawn from a fixed word list,
+`example.org` identifiers, and an `HttpData` address on a local endpoint we
+control (`--data-base-url`, default `http://bench-data:8080/assets`; the
+stores never dereference it). Only the description changes length, so that
+**every asset of a size class has exactly the target size** and size is the
+only difference between classes:
+
+| Class | Target | Quantile of the real distribution |
 |---|---|---|
-| small | 1,287 / 1,287 / 1,287 | 1,127–1,304 |
-| medium | 1,554 / 1,554 / 1,554 | 1,554 |
-| large | 2,577 / 2,594 / 2,595 | 2,418–4,042 |
+| small | 1,522 B | P10 (lower end of the typical range) |
+| medium | 1,936 B | P90 (upper end of the typical range) |
+| large | 4,042 B | max (the largest real asset) |
+
+The real minimum (1,127 B) can't be reached with the typical shape (1,453 B
+with an empty description; the smallest records lack optional properties),
+and P10 and the median differ by only 32 bytes, so the median would not be a
+distinct level. `--class-quantiles` changes the mapping.
+
+Asset k of a class is the same whatever N, so selections are nested (N=10 ⊂
+N=50 ⊂ N=100). Text comes from a SHA-256 counter stream rather than Python's
+`random` module, whose algorithms may change between versions: the output is
+byte-identical for the same arguments and calibration. The update payloads
+have the same size as the create payloads.
 
 The output folder contains one create and one update payload per asset
-(compact JSON), `assets.csv` for JMeter (with each asset's size and source
-IRI), and `manifest.json` with the SHA-256 of every file, the selection's and
-the population's size statistics, and the snapshot's hashes.
-
-The `dataAddress` points to the original distribution, which the asset stores
-never dereference. For transfer scenarios, `--data-base-url` points the assets
-to a local endpoint instead (`<url>/<asset_id>`).
+(compact JSON), `assets.csv` for JMeter, and `manifest.json` with the SHA-256
+of every file, the target size and quantile, and the hashes of the
+calibration and the snapshot.
 
 ## S1 / S2: Asset Creation
 
@@ -132,7 +196,7 @@ The JMeter plan has three phases:
 
 | Phase | What it does | Label in the JTL |
 |---|---|---|
-| setUp | Keycloak login (password grant) and prior deletion of the run's assets (204/404) | `AUTH token`, `PRE delete asset` |
+| setUp | authentication (static API key, or Keycloak password grant) and prior deletion of the run's assets (204/404) | `AUTH api key` / `AUTH token`, `PRE delete asset` |
 | main | `POST /v3/assets`; threads share a single CSV reader, so each asset is created exactly once per run | `CREATE asset` (**the measurement**) |
 | tearDown | deletes the created assets (204) | `TEARDOWN delete asset` |
 
@@ -140,20 +204,32 @@ With `threads=1` it is S1 (sequential); with `threads>1`, S2 (parallel, ramp-up 
 
 ### Running
 
+Both local variants, one after the other, each on a freshly started stack:
+
 ```bash
-cp env/stics.properties.example env/stics.properties   # point it at a test connector
-export BENCH_PASSWORD='...'                            # from the connector's credentials.json
-scripts/run_create.sh -e env/stics.properties
+scripts/run_comparison.sh                                   # full matrix, both variants
+scripts/run_comparison.sh -z small -n 10 -t "1 5" -r 1      # quick check
+python3 analysis/compare.py memory=experiments/<dir> postgres=experiments/<dir>
+```
+
+One target only (`env/edc-memory.properties`, `env/edc-postgres.properties`
+are created from their templates; a Keycloak target needs `BENCH_PASSWORD`):
+
+```bash
+scripts/run_create.sh -e env/edc-memory.properties
+cp env/inesdata.properties.example env/inesdata.properties && export BENCH_PASSWORD='...'
+scripts/run_create.sh -e env/inesdata.properties
 ```
 
 Options (defaults in brackets): `-z` size classes [`small medium large`], `-n`
 asset counts [`10 50 100`], `-t` thread counts [`1 5 10`], `-r` repetitions
 [5], `-w` warm-up runs per configuration [1], `-o` run-order seed, `-p` pause
 between runs in seconds [5]. The default matrix has 27 configurations
-(3 × 3 × 3), that is 162 runs with the default warm-up and repetitions.
+(3 × 3 × 3), that is 162 runs per system with the default warm-up and
+repetitions.
 
 Use a test connector: every run creates and deletes `stics-bench-*` assets.
-The password is only written to a temporary properties file with 600
+A Keycloak password is only written to a temporary properties file with 600
 permissions and never appears on JMeter's command line.
 
 ### Results
@@ -161,9 +237,10 @@ permissions and never appears on JMeter's command line.
 They are stored in `experiments/perf_store_concurrency_<timestamp>/` (a
 git-ignored folder):
 
-- `metadata.json`: factors, shuffled run order and its seed, size statistics
-  of every dataset and of the population, snapshot hashes, commit,
-  `target_label`, target URL, JMeter and Java versions, and client hardware.
+- `metadata.json`: factors, shuffled run order and its seed, size of every
+  dataset and of the real population, calibration and snapshot hashes, commit,
+  `target_label`, target URL, image and resource limits of the target
+  containers, JMeter and Java versions, and client hardware.
 - `datasets/<class>_n<count>.json`: the manifest of each dataset used.
 - `jtl/<S1|S2>_<class>_n<count>_t<threads>_r<rep>.jtl` (warm-up runs start
   with `warmup_`) and `logs/`.
@@ -171,8 +248,11 @@ git-ignored folder):
   samples, errors, mean/p50/p95/p99/max in ms, wall time, ops/s, response
   codes, and `consistent` (successful creations == number of assets).
 
-To compare stores, run the same matrix against each connector, changing only
-the `env/` file (and `target_label`).
+To compare stores, run the same matrix against each system, changing only
+the `env/` file. `analysis/compare.py` matches the configurations of every
+system, takes the median across repetitions of p50/p95/p99 and throughput, and
+writes each system's ratio to the baseline in `comparison.csv`; repetitions
+with errors or inconsistent counts are reported, not dropped.
 
 ## Upcoming Scenarios
 
@@ -189,4 +269,5 @@ The catalogue snapshot (`dataset/sources/sk-catalog/`) contains metadata
 published by the Slovak National Open Data Catalogue. The distributions it
 selects are licensed CC BY 4.0 or CC0, but the catalogue doesn't declare a
 licence for the metadata records themselves. Resolve this before making the
-repository or the snapshot public.
+snapshot public, or publish only `calibration.json` and the synthetic
+datasets, which contain no record content.

@@ -1,49 +1,58 @@
 #!/usr/bin/env python3
-"""Deterministic builder of EDC assets from real catalogue metadata, selected by size.
+"""Deterministic generator of synthetic EDC assets with sizes calibrated on a real catalogue.
 
-Reads a committed snapshot of the Slovak National Open Data Catalogue (see
-fetch_sk_catalog.py), maps every record to an EDC Management API v3 asset, measures its
-size (bytes of the compact JSON payload), and selects N assets of a size class.
+Assets are synthetic (English text, example.org identifiers, a local data endpoint) so
+the benchmark depends on nothing outside our control and contains no third-party
+content. They are calibrated on real metadata through calibration.json (see
+calibrate.py), built from the Slovak National Open Data Catalogue:
 
-Each size class is a fixed pool of P assets (default 100) of the population:
+  shape  every asset has the properties of a typical real asset: the mandatory ones plus
+         the optional ones present in at least half of the real records, with the median
+         number of values of the multi-valued ones (keywords, themes, spatial coverage);
+  size   every asset of a size class has exactly the same size, in bytes of the compact
+         JSON create payload, taken from a quantile of the real size distribution.
 
-  small   the P smallest assets
-  medium  the P assets closest to the population median
-  large   the P largest assets
+Size classes (default quantiles, change them with --class-quantiles):
 
-N assets are drawn from the pool by systematic sampling over the pool's size ranks
-(ranks floor((k + 0.5) * P / N)), so the size distribution of a class is the same
-whatever N is. Without this, "the N largest" would get smaller on average as N grows
-and asset size would be confounded with the number of assets. Selections are nested
-(N=10 is contained in N=50 when P is a multiple of both), a record keeps the same asset
-id (its rank in the pool) in every selection, and ties are broken by the record's IRI,
-so selections are deterministic.
+  small   P10  of the real distribution (lower end of the typical range)
+  medium  P90  of the real distribution (upper end of the typical range)
+  large   max  of the real distribution (the largest real asset)
 
-Size is measured in bytes because the stores under comparison persist each asset as one
-serialized JSON document (a JSON column in PostgreSQL, a JSON literal in the SPARQL
-store), so the payload size, not the number of properties, is what they handle.
+The real minimum can't be used: an asset with the typical shape is already above it with
+an empty description (the smallest real records lack optional properties). P10 and the
+median differ by 32 bytes only, so the median would not add a distinct level.
 
-Outputs, per run: one create and one update payload per asset (compact JSON), an
-assets.csv index for JMeter's CSV Data Set Config, and a manifest with SHA-256 hashes and
-the size statistics of the selection and of the whole population.
+Only the free-text description changes length to reach the target size, so size is the
+only factor that differs between classes. Size is measured in bytes because the stores
+under comparison persist each asset as one serialized JSON document (a JSON column in
+PostgreSQL, a JSON literal in the SPARQL store).
 
-Only the standard library is used; output is byte-identical for the same arguments.
+Asset k of a class is the same whatever the count, so selections are nested (N=10 is the
+first 10 assets of N=50). Text is drawn from a fixed word list with a SHA-256 counter
+stream instead of the random module, whose algorithms may change between Python
+versions; output is byte-identical for the same arguments and calibration.
+
+Outputs, per dataset: one create and one update payload per asset (compact JSON; the
+update has the same size as the create), an assets.csv index for JMeter's CSV Data Set
+Config, and a manifest with SHA-256 hashes, the target size and the calibration used.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
-import gzip
 import hashlib
 import json
-import statistics
 import sys
 from pathlib import Path
 
-GENERATOR_VERSION = "3.0.0"
-SNAPSHOT_DIR = Path(__file__).resolve().parent / "sources" / "sk-catalog"
+GENERATOR_VERSION = "4.0.0"
+HERE = Path(__file__).resolve().parent
+DEFAULT_CALIBRATION = HERE / "calibration.json"
 SIZE_CLASSES = ("small", "medium", "large")
+DEFAULT_CLASS_QUANTILES = "small=p10,medium=p90,large=max"
+DEFAULT_DATA_BASE_URL = "http://bench-data:8080/assets"
+SEED = "edc-persistence-experiments"
 
 EDC_NS = "https://w3id.org/edc/v0.0.1/ns/"
 CONTEXT = {
@@ -51,96 +60,123 @@ CONTEXT = {
     "dct": "http://purl.org/dc/terms/",
     "dcat": "http://www.w3.org/ns/dcat#",
 }
+EU = "http://publications.europa.eu/resource/authority"
+# Controlled vocabularies used by the real records; values are IRIs, not free text.
+THEMES = ("AGRI", "ECON", "EDUC", "ENER", "ENVI", "GOVE", "HEAL", "JUST", "REGI", "SOCI",
+          "TECH", "TRAN")
+FREQUENCIES = ("DAILY", "WEEKLY", "MONTHLY", "QUARTERLY", "ANNUAL", "IRREG")
+FORMATS = (("CSV", "text/csv"), ("JSON", "application/json"),
+           ("GEOJSON", "application/geo+json"), ("XLSX",
+           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+# Plain English words; ASCII only, so characters and bytes coincide.
+WORDS = (
+    "access address agency annual area budget building census city climate code count "
+    "county data dataset district education energy environment estimate facility field "
+    "forest health household income index land level list map market measure monthly "
+    "municipality network number office open period permit population price public "
+    "quality rate record region register report road school sector service site source "
+    "station statistics street survey system table tax total traffic transport unit "
+    "urban use value vehicle water weather year zone").split()
+
+
+class Stream:
+    """Deterministic integers from SHA-256(seed | label | counter)."""
+
+    def __init__(self, *labels: str) -> None:
+        self.key = "|".join((SEED, *labels)).encode()
+        self.counter = 0
+
+    def below(self, n: int) -> int:
+        digest = hashlib.sha256(self.key + b"|" + str(self.counter).encode()).digest()
+        self.counter += 1
+        return int.from_bytes(digest[:8], "big") % n
+
+    def pick(self, items):
+        return items[self.below(len(items))]
+
+    def words(self, count: int) -> str:
+        return " ".join(self.pick(WORDS) for _ in range(count))
+
+
+def text(asset_id: str, length: int) -> str:
+    """Words joined by spaces, cut to exactly `length` characters (own stream, so the
+    other fields don't depend on the length)."""
+    s, out = Stream(asset_id, "description"), ""
+    while len(out) < length:
+        out += (" " if out else "") + s.pick(WORDS)
+    return out[:length].rstrip().ljust(length, ".")
 
 
 def compact(payload: dict) -> bytes:
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def eligible(record: dict) -> bool:
-    # The connector's asset validator rejects assets without keywords (HTTP 400); such
-    # records are left out of the population rather than given invented keywords.
-    return bool(record["keywords"]) and bool(record["description"])
-
-
-def build_asset(asset_id: str, record: dict, data_base_url: str | None) -> dict:
-    title = record["title"].get("sk") or next(iter(record["title"].values()))
-    description = record["description"].get("sk") or next(iter(record["description"].values()))
-    dist = record["distribution"]
+def build_asset(asset_id: str, index: int, description_length: int, calibration: dict,
+                data_base_url: str) -> dict:
+    """A synthetic asset with the shape of a typical real one; only the description varies."""
+    s = Stream(asset_id)
+    counts = calibration["multi_valued_median"]
+    title = f"{s.words(3).capitalize()} {index:04d}"
+    fmt, media_type = s.pick(FORMATS)
+    url = f"{data_base_url.rstrip('/')}/{asset_id}"
     properties = {
         "name": title,
         "version": "1.0.0",
-        "shortDescription": description[:120],
+        "shortDescription": s.words(4).capitalize(),
         "assetType": "dataset",
         "dct:title": title,
-        "dct:description": description,
-        "dct:identifier": record.get("identifier") or record["iri"],
-        "dct:source": record["iri"],
-        "dct:language": "http://publications.europa.eu/resource/authority/language/SLK",
-        "dct:publisher": record.get("publisher_name") or record.get("publisher", ""),
-        "dct:license": dist["licence"],
-        "dcat:keyword": record["keywords"],
-        "dcat:downloadURL": dist["download_url"],
+        "dct:description": text(asset_id, description_length),
+        "dct:identifier": f"https://example.org/dataset/{asset_id}",
+        "dct:source": f"https://example.org/catalogue/{asset_id}",
+        "dct:language": f"{EU}/language/ENG",
+        "dct:publisher": f"{s.words(2).title()} Office",
+        "dct:license": f"{EU}/licence/CC_BY_4_0",
+        "dcat:keyword": [s.pick(WORDS) for _ in range(counts["dcat:keyword"])],
+        "dcat:downloadURL": url,
     }
     optional = {
-        "contenttype": dist.get("media_type"),
-        "dcat:mediaType": dist.get("media_type"),
-        "dct:alternative": record["title"].get("en"),
-        "dct:issued": record.get("issued"),
-        "dct:modified": record.get("modified"),
-        "dct:accrualPeriodicity": record.get("accrual_periodicity"),
-        "dcat:landingPage": record.get("landing_page"),
-        "dct:format": dist.get("format"),
-        "dcat:theme": record["themes"] or None,
-        "dct:spatial": record["spatial"] or None,
+        "contenttype": media_type,
+        "dcat:mediaType": media_type,
+        "dct:modified": "2026-10-22T00:00:00",
+        "dct:accrualPeriodicity": f"{EU}/frequency/{s.pick(FREQUENCIES)}",
+        "dct:format": f"{EU}/file-type/{fmt}",
+        "dcat:theme": [f"{EU}/data-theme/{s.pick(THEMES)}" for _ in range(counts["dcat:theme"])],
+        "dct:spatial": [f"https://example.org/spatial/{s.below(10000):04d}"
+                        for _ in range(counts["dct:spatial"])],
     }
-    properties.update({key: value for key, value in optional.items() if value})
+    missing = set(calibration["typical_optional"]) - set(optional)
+    if missing:
+        raise SystemExit(f"calibration lists optional properties the generator lacks: {missing}")
+    properties.update({k: v for k, v in optional.items() if k in calibration["typical_optional"]})
     return {
         "@context": CONTEXT,
         "@id": asset_id,
         "@type": "Asset",
         "properties": properties,
-        "dataAddress": {
-            "type": "HttpData",
-            # Original distribution unless a local endpoint is given; the asset stores
-            # only measure metadata persistence, the address is never dereferenced there.
-            "baseUrl": (f"{data_base_url.rstrip('/')}/{asset_id}" if data_base_url
-                        else dist["download_url"]),
-            "name": asset_id,
-        },
+        # A local endpoint we control; the asset stores never dereference it.
+        "dataAddress": {"type": "HttpData", "baseUrl": url, "name": asset_id},
     }
 
 
-def select(population: list[tuple[int, str, dict]], size_class: str, count: int, pool_size: int):
-    """population items are (bytes, iri, record), already sorted by (bytes, iri)."""
-    if count > pool_size:
-        raise SystemExit(f"--count {count} is larger than the size-class pool ({pool_size})")
-    if pool_size > len(population):
-        raise SystemExit(f"population has {len(population)} assets, pool of {pool_size} requested")
-    if size_class == "small":
-        pool = population[:pool_size]
-    elif size_class == "large":
-        pool = population[-pool_size:]
-    else:
-        median = statistics.median(size for size, _, _ in population)
-        pool = sorted(population, key=lambda item: (abs(item[0] - median), item[0], item[1]))[:pool_size]
-        pool.sort(key=lambda item: (item[0], item[1]))
-    # (pool rank, item): the rank gives each record a stable asset id across selections
-    return [(rank, pool[rank]) for rank in (int((k + 0.5) * pool_size / count) for k in range(count))]
+def sized_asset(asset_id: str, index: int, target: int, calibration: dict,
+                data_base_url: str) -> dict:
+    base = len(compact(build_asset(asset_id, index, 0, calibration, data_base_url)))
+    if base > target:
+        raise SystemExit(f"{asset_id}: {base} bytes without description, above the "
+                         f"{target}-byte target; choose a larger quantile")
+    asset = build_asset(asset_id, index, target - base, calibration, data_base_url)
+    assert len(compact(asset)) == target, asset_id
+    return asset
 
 
-def latest_snapshot() -> Path:
-    snapshots = sorted(SNAPSHOT_DIR.glob("snapshot-*.json.gz"))
-    if not snapshots:
-        raise SystemExit(f"no snapshot in {SNAPSHOT_DIR}; run fetch_sk_catalog.py first")
-    return snapshots[-1]
-
-
-def describe(sizes: list[int]) -> dict:
-    ordered = sorted(sizes)
-    pick = lambda q: ordered[round(q * (len(ordered) - 1))]  # noqa: E731
-    return {"n": len(ordered), "min": ordered[0], "p10": pick(0.10), "median": pick(0.5),
-            "p90": pick(0.90), "max": ordered[-1], "mean": round(statistics.fmean(ordered), 1)}
+def parse_class_quantiles(spec: str, sizes: dict) -> dict:
+    mapping = dict(item.split("=", 1) for item in spec.split(","))
+    if set(mapping) != set(SIZE_CLASSES):
+        raise SystemExit(f"--class-quantiles must define {', '.join(SIZE_CLASSES)}")
+    unknown = {q for q in mapping.values() if q not in sizes or q in ("n", "mean")}
+    if unknown:
+        raise SystemExit(f"unknown quantiles {unknown}; available: {', '.join(sizes)}")
+    return mapping
 
 
 def write(path: Path, payload: dict) -> str:
@@ -152,62 +188,49 @@ def write(path: Path, payload: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--size-class", choices=SIZE_CLASSES, default="medium",
-                        help="which part of the size distribution to take (default: medium)")
+                        help="which quantile of the real size distribution (default: medium)")
     parser.add_argument("--count", type=int, default=10, help="number of assets (default: 10)")
-    parser.add_argument("--pool-size", type=int, default=100,
-                        help="assets per size class the selection is drawn from (default: 100)")
-    parser.add_argument("--snapshot", type=Path,
-                        help="snapshot file (default: latest in dataset/sources/sk-catalog/)")
+    parser.add_argument("--class-quantiles", default=DEFAULT_CLASS_QUANTILES,
+                        help=f"size class to quantile mapping (default: {DEFAULT_CLASS_QUANTILES})")
+    parser.add_argument("--calibration", type=Path, default=DEFAULT_CALIBRATION)
     parser.add_argument("--id-prefix", default="stics-bench", help="asset @id prefix")
-    parser.add_argument("--data-base-url",
-                        help="HttpData base URL the assets point to (default: original downloadURL)")
-    parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "generated",
-                        help="output root; files go to <out>/<id-prefix>-<class>-n<count>-<snapshot>/")
+    parser.add_argument("--data-base-url", default=DEFAULT_DATA_BASE_URL,
+                        help=f"HttpData base URL the assets point to (default: {DEFAULT_DATA_BASE_URL})")
+    parser.add_argument("--out", type=Path, default=HERE / "generated",
+                        help="output root; files go to <out>/<id-prefix>-<class>-n<count>-<bytes>B/")
     args = parser.parse_args(argv)
-    if args.count < 1:
-        parser.error("--count must be >= 1")
+    if not 1 <= args.count <= 9999:
+        parser.error("--count must be between 1 and 9999")
 
-    snapshot_path = (args.snapshot or latest_snapshot()).resolve()
-    snapshot_bytes = snapshot_path.read_bytes()
-    snapshot = json.loads(gzip.decompress(snapshot_bytes) if snapshot_path.suffix == ".gz"
-                          else snapshot_bytes)
+    calibration_bytes = args.calibration.read_bytes()
+    calibration = json.loads(calibration_bytes)
+    quantile = parse_class_quantiles(args.class_quantiles, calibration["size_bytes"])[args.size_class]
+    target = calibration["size_bytes"][quantile]
 
-    # Size is measured with a placeholder id of the same length as the final ids, so the
-    # population and selection statistics are directly comparable.
-    placeholder_id = f"{args.id_prefix}-x0000"
-    population = []
-    for record in snapshot["records"]:
-        if eligible(record):
-            size = len(compact(build_asset(placeholder_id, record, args.data_base_url)))
-            population.append((size, record["iri"], record))
-    population.sort(key=lambda item: (item[0], item[1]))
-
-    selected = select(population, args.size_class, args.count, args.pool_size)
-    stem = snapshot_path.name.split(".")[0]
-    out_dir = args.out / f"{args.id_prefix}-{args.size_class}-n{args.count}-{stem}"
+    out_dir = args.out / f"{args.id_prefix}-{args.size_class}-n{args.count}-{target}B"
     (out_dir / "create").mkdir(parents=True, exist_ok=True)
     (out_dir / "update").mkdir(parents=True, exist_ok=True)
 
     files: dict[str, str] = {}
-    rows, sizes = [], []
+    rows = []
     prefix = f"{args.id_prefix}-{args.size_class[0]}"
-    for rank, (_, iri, record) in selected:
-        asset_id = f"{prefix}{rank:04d}"  # same record, same id, whatever the count
-        create = build_asset(asset_id, record, args.data_base_url)
+    for index in range(args.count):
+        asset_id = f"{prefix}{index:04d}"  # same id, same asset, whatever the count
+        create = sized_asset(asset_id, index, target, calibration, args.data_base_url)
+        # Same length as the create payload: the update must not change the size.
         update = json.loads(json.dumps(create))
         update["properties"]["version"] = "1.1.0"
-        update["properties"]["dct:modified"] = snapshot["retrieved_at"]
+        update["properties"]["dct:modified"] = "2026-10-23T00:00:00"
+        assert len(compact(update)) == target, asset_id
         create_rel, update_rel = f"create/{asset_id}.json", f"update/{asset_id}.json"
         files[create_rel] = write(out_dir / create_rel, create)
         files[update_rel] = write(out_dir / update_rel, update)
-        size = len(compact(create))
-        sizes.append(size)
-        rows.append((asset_id, create_rel, update_rel, size, iri))
+        rows.append((asset_id, create_rel, update_rel, target))
 
     csv_path = out_dir / "assets.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
-        writer.writerow(["asset_id", "create_file", "update_file", "bytes", "source_iri"])
+        writer.writerow(["asset_id", "create_file", "update_file", "bytes"])
         writer.writerows(rows)
     files["assets.csv"] = hashlib.sha256(csv_path.read_bytes()).hexdigest()
 
@@ -218,26 +241,24 @@ def main(argv: list[str] | None = None) -> int:
         "generator": "dataset/generate_assets.py",
         "generator_version": GENERATOR_VERSION,
         "size_class": args.size_class,
+        "size_quantile": quantile,
+        "target_bytes": target,
         "count": args.count,
-        "pool_size": args.pool_size,
         "id_prefix": args.id_prefix,
         "data_base_url": args.data_base_url,
-        "size_metric": "bytes of the compact UTF-8 JSON create payload",
-        "selection_bytes": describe(sizes),
-        "population_bytes": describe([size for size, _, _ in population]),
-        "population_excluded": len(snapshot["records"]) - len(population),
-        "snapshot": {"file": snapshot_path.name,
-                     "sha256": hashlib.sha256(snapshot_bytes).hexdigest(),
-                     "retrieved_at": snapshot["retrieved_at"],
-                     "endpoint": snapshot["endpoint"],
-                     "records_sha256": snapshot["records_sha256"]},
+        "size_metric": calibration["size_metric"],
+        "selection_bytes": {"n": args.count, "min": target, "median": target, "max": target},
+        "population_bytes": calibration["size_bytes"],
+        "calibration": {"file": args.calibration.name,
+                        "sha256": hashlib.sha256(calibration_bytes).hexdigest(),
+                        "version": calibration["calibration_version"]},
+        "snapshot": calibration["snapshot"],
         "dataset_sha256": dataset_sha,
         "files": dict(sorted(files.items())),
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    sel = manifest["selection_bytes"]
-    print(f"{out_dir}\n{args.count} {args.size_class} assets, {sel['min']}-{sel['max']} bytes "
-          f"(median {sel['median']}), dataset_sha256={dataset_sha}")
+    print(f"{out_dir}\n{args.count} {args.size_class} assets of {target} bytes ({quantile} of "
+          f"the real distribution), dataset_sha256={dataset_sha}")
     return 0
 
 

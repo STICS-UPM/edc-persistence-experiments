@@ -1,0 +1,62 @@
+{
+  "calibration": "dataset/calibrate.py",
+  "calibration_version": "1.0.0",
+  "size_metric": "bytes of the compact UTF-8 JSON create payload, id of 17 characters",
+  "population": 17038,
+  "population_excluded": 93,
+  "size_bytes": {
+    "n": 17038,
+    "min": 1127,
+    "p10": 1522,
+    "p25": 1534,
+    "median": 1554,
+    "p75": 1686,
+    "p90": 1936,
+    "max": 4042,
+    "mean": 1644.4
+  },
+  "description_bytes": {
+    "n": 17038,
+    "min": 0,
+    "p10": 39,
+    "p25": 41,
+    "median": 47,
+    "p75": 72,
+    "p90": 144,
+    "max": 2541,
+    "mean": 79.7
+  },
+  "optional_presence": {
+    "contenttype": 0.9515,
+    "dcat:mediaType": 0.9515,
+    "dct:alternative": 0.1203,
+    "dct:issued": 0.3352,
+    "dct:modified": 0.9432,
+    "dct:accrualPeriodicity": 0.9606,
+    "dcat:landingPage": 0.1175,
+    "dct:format": 0.9971,
+    "dcat:theme": 0.9607,
+    "dct:spatial": 0.9482
+  },
+  "typical_optional": [
+    "contenttype",
+    "dcat:mediaType",
+    "dcat:theme",
+    "dct:accrualPeriodicity",
+    "dct:format",
+    "dct:modified",
+    "dct:spatial"
+  ],
+  "multi_valued_median": {
+    "dcat:keyword": 1,
+    "dcat:theme": 1,
+    "dct:spatial": 2
+  },
+  "snapshot": {
+    "file": "snapshot-2026-10-22.json.gz",
+    "sha256": "a0dca0769582ded4d21d346365b586de3fe9da909a7748143bd0c78d682c61a7",
+    "retrieved_at": "2026-10-22T11:19:54+00:00",
+    "endpoint": "https://data.slovensko.sk/api/sparql",
+    "records_sha256": "8d566614d560da697d8284bf292078e3b0322ac0650bb3a6e4024b881413dc12"
+  }
+}

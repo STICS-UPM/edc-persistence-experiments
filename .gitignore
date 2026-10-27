@@ -10,3 +10,6 @@ env/*.properties
 # Python
 __pycache__/
 *.py[cod]
+# Gradle build of the EDC runtime
+runtime/.gradle/
+runtime/**/build/

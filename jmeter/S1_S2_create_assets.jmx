@@ -5,13 +5,14 @@
   Every asset of the dataset CSV is created exactly once per run, whatever the thread count:
   all threads share one CSV reader (recycle=false, stop thread on EOF).
 
-  setUp    : Keycloak login (password grant) + pre-clean (DELETE every dataset asset, 204/404 ok)
+  setUp    : authentication + pre-clean (DELETE every dataset asset, 204/404 ok)
   main     : POST {mgmt}/v3/assets  (label "CREATE asset")  <- the measured operation
   tearDown : DELETE every dataset asset (skipped with -Jteardown_loops=0)
 
   Properties (-J or -q file), see ../env/*.properties.example:
     mgmt_protocol mgmt_host mgmt_port mgmt_base_path
-    kc_protocol kc_host kc_port kc_realm kc_client_id user password
+    auth: either api_key [api_key_header, default X-Api-Key]   (vanilla EDC, token-based auth)
+          or kc_protocol kc_host kc_port kc_realm kc_client_id user password   (Keycloak)
     dataset_dir asset_count threads rampup preclean_loops teardown_loops
 -->
 <jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
@@ -39,7 +40,7 @@
       <hashTree/>
 
       <!-- ============================ setUp ============================ -->
-      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="setUp: login + pre-clean">
+      <SetupThreadGroup guiclass="SetupThreadGroupGui" testclass="SetupThreadGroup" testname="setUp: auth + pre-clean">
         <stringProp name="ThreadGroup.on_sample_error">stoptest</stringProp>
         <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
           <boolProp name="LoopController.continue_forever">false</boolProp>
@@ -50,70 +51,94 @@
         <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
       </SetupThreadGroup>
       <hashTree>
-        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="AUTH token">
-          <stringProp name="HTTPSampler.protocol">${__P(kc_protocol,https)}</stringProp>
-          <stringProp name="HTTPSampler.domain">${__P(kc_host)}</stringProp>
-          <stringProp name="HTTPSampler.port">${__P(kc_port,443)}</stringProp>
-          <stringProp name="HTTPSampler.path">/realms/${__P(kc_realm)}/protocol/openid-connect/token</stringProp>
-          <stringProp name="HTTPSampler.method">POST</stringProp>
-          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
-          <boolProp name="HTTPSampler.DO_MULTIPART_POST">false</boolProp>
-          <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
-          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
-            <collectionProp name="Arguments.arguments">
-              <elementProp name="grant_type" elementType="HTTPArgument">
-                <boolProp name="HTTPArgument.always_encode">true</boolProp>
-                <stringProp name="Argument.name">grant_type</stringProp>
-                <stringProp name="Argument.value">password</stringProp>
-                <boolProp name="HTTPArgument.use_equals">true</boolProp>
-              </elementProp>
-              <elementProp name="client_id" elementType="HTTPArgument">
-                <boolProp name="HTTPArgument.always_encode">true</boolProp>
-                <stringProp name="Argument.name">client_id</stringProp>
-                <stringProp name="Argument.value">${__P(kc_client_id,dataspace-users)}</stringProp>
-                <boolProp name="HTTPArgument.use_equals">true</boolProp>
-              </elementProp>
-              <elementProp name="username" elementType="HTTPArgument">
-                <boolProp name="HTTPArgument.always_encode">true</boolProp>
-                <stringProp name="Argument.name">username</stringProp>
-                <stringProp name="Argument.value">${__P(user)}</stringProp>
-                <boolProp name="HTTPArgument.use_equals">true</boolProp>
-              </elementProp>
-              <elementProp name="password" elementType="HTTPArgument">
-                <boolProp name="HTTPArgument.always_encode">true</boolProp>
-                <stringProp name="Argument.name">password</stringProp>
-                <stringProp name="Argument.value">${__P(password)}</stringProp>
-                <boolProp name="HTTPArgument.use_equals">true</boolProp>
-              </elementProp>
-              <elementProp name="scope" elementType="HTTPArgument">
-                <boolProp name="HTTPArgument.always_encode">true</boolProp>
-                <stringProp name="Argument.name">scope</stringProp>
-                <stringProp name="Argument.value">openid profile email</stringProp>
-                <boolProp name="HTTPArgument.use_equals">true</boolProp>
-              </elementProp>
-            </collectionProp>
-          </elementProp>
-        </HTTPSamplerProxy>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="if api_key: static API key">
+          <stringProp name="IfController.condition">${__jexl3("${__P(api_key,)}" != "",)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
         <hashTree>
-          <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="extract access_token">
-            <stringProp name="JSONPostProcessor.referenceNames">jwt</stringProp>
-            <stringProp name="JSONPostProcessor.jsonPathExprs">$.access_token</stringProp>
-            <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
-            <stringProp name="JSONPostProcessor.defaultValues">NOT_FOUND</stringProp>
-          </JSONPostProcessor>
-          <hashTree/>
-          <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="share token with all thread groups">
+          <JSR223Sampler guiclass="TestBeanGUI" testclass="JSR223Sampler" testname="AUTH api key">
             <stringProp name="scriptLanguage">groovy</stringProp>
             <stringProp name="cacheKey">true</stringProp>
-            <stringProp name="script">def jwt = vars.get(&quot;jwt&quot;)
-if (jwt == null || jwt == &quot;NOT_FOUND&quot;) {
-    prev.setSuccessful(false)
-    prev.setResponseMessage(&quot;No access_token in Keycloak response&quot;)
-} else {
-    props.put(&quot;jwt&quot;, jwt)
-}</stringProp>
-          </JSR223PostProcessor>
+            <stringProp name="script">props.put(&quot;auth_header&quot;, props.get(&quot;api_key_header&quot;) ?: &quot;X-Api-Key&quot;)
+props.put(&quot;auth_value&quot;, props.get(&quot;api_key&quot;))
+SampleResult.setResponseMessage(&quot;static API key&quot;)</stringProp>
+          </JSR223Sampler>
           <hashTree/>
+        </hashTree>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="else: Keycloak login">
+          <stringProp name="IfController.condition">${__jexl3("${__P(api_key,)}" == "",)}</stringProp>
+          <boolProp name="IfController.evaluateAll">false</boolProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController>
+        <hashTree>
+          <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="AUTH token">
+            <stringProp name="HTTPSampler.protocol">${__P(kc_protocol,https)}</stringProp>
+            <stringProp name="HTTPSampler.domain">${__P(kc_host)}</stringProp>
+            <stringProp name="HTTPSampler.port">${__P(kc_port,443)}</stringProp>
+            <stringProp name="HTTPSampler.path">/realms/${__P(kc_realm)}/protocol/openid-connect/token</stringProp>
+            <stringProp name="HTTPSampler.method">POST</stringProp>
+            <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+            <boolProp name="HTTPSampler.DO_MULTIPART_POST">false</boolProp>
+            <boolProp name="HTTPSampler.postBodyRaw">false</boolProp>
+            <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
+              <collectionProp name="Arguments.arguments">
+                <elementProp name="grant_type" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">true</boolProp>
+                  <stringProp name="Argument.name">grant_type</stringProp>
+                  <stringProp name="Argument.value">password</stringProp>
+                  <boolProp name="HTTPArgument.use_equals">true</boolProp>
+                </elementProp>
+                <elementProp name="client_id" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">true</boolProp>
+                  <stringProp name="Argument.name">client_id</stringProp>
+                  <stringProp name="Argument.value">${__P(kc_client_id,dataspace-users)}</stringProp>
+                  <boolProp name="HTTPArgument.use_equals">true</boolProp>
+                </elementProp>
+                <elementProp name="username" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">true</boolProp>
+                  <stringProp name="Argument.name">username</stringProp>
+                  <stringProp name="Argument.value">${__P(user)}</stringProp>
+                  <boolProp name="HTTPArgument.use_equals">true</boolProp>
+                </elementProp>
+                <elementProp name="password" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">true</boolProp>
+                  <stringProp name="Argument.name">password</stringProp>
+                  <stringProp name="Argument.value">${__P(password)}</stringProp>
+                  <boolProp name="HTTPArgument.use_equals">true</boolProp>
+                </elementProp>
+                <elementProp name="scope" elementType="HTTPArgument">
+                  <boolProp name="HTTPArgument.always_encode">true</boolProp>
+                  <stringProp name="Argument.name">scope</stringProp>
+                  <stringProp name="Argument.value">openid profile email</stringProp>
+                  <boolProp name="HTTPArgument.use_equals">true</boolProp>
+                </elementProp>
+              </collectionProp>
+            </elementProp>
+          </HTTPSamplerProxy>
+          <hashTree>
+            <JSONPostProcessor guiclass="JSONPostProcessorGui" testclass="JSONPostProcessor" testname="extract access_token">
+              <stringProp name="JSONPostProcessor.referenceNames">jwt</stringProp>
+              <stringProp name="JSONPostProcessor.jsonPathExprs">$.access_token</stringProp>
+              <stringProp name="JSONPostProcessor.match_numbers">1</stringProp>
+              <stringProp name="JSONPostProcessor.defaultValues">NOT_FOUND</stringProp>
+            </JSONPostProcessor>
+            <hashTree/>
+            <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="share token with all thread groups">
+              <stringProp name="scriptLanguage">groovy</stringProp>
+              <stringProp name="cacheKey">true</stringProp>
+              <stringProp name="script">def jwt = vars.get(&quot;jwt&quot;)
+  if (jwt == null || jwt == &quot;NOT_FOUND&quot;) {
+      prev.setSuccessful(false)
+      prev.setResponseMessage(&quot;No access_token in Keycloak response&quot;)
+  } else {
+      props.put(&quot;auth_header&quot;, &quot;Authorization&quot;)
+      props.put(&quot;auth_value&quot;, &quot;Bearer &quot; + jwt)
+  }</stringProp>
+            </JSR223PostProcessor>
+            <hashTree/>
+          </hashTree>
+
         </hashTree>
 
         <LoopController guiclass="LoopControlPanel" testclass="LoopController" testname="pre-clean loop">
@@ -124,8 +149,8 @@ if (jwt == null || jwt == &quot;NOT_FOUND&quot;) {
           <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="management API headers">
             <collectionProp name="HeaderManager.headers">
               <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Authorization</stringProp>
-                <stringProp name="Header.value">Bearer ${__P(jwt)}</stringProp>
+                <stringProp name="Header.name">${__P(auth_header)}</stringProp>
+                <stringProp name="Header.value">${__P(auth_value)}</stringProp>
               </elementProp>
               <elementProp name="" elementType="Header">
                 <stringProp name="Header.name">Content-Type</stringProp>
@@ -184,8 +209,8 @@ if (jwt == null || jwt == &quot;NOT_FOUND&quot;) {
         <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="management API headers">
           <collectionProp name="HeaderManager.headers">
             <elementProp name="" elementType="Header">
-              <stringProp name="Header.name">Authorization</stringProp>
-              <stringProp name="Header.value">Bearer ${__P(jwt)}</stringProp>
+              <stringProp name="Header.name">${__P(auth_header)}</stringProp>
+              <stringProp name="Header.value">${__P(auth_value)}</stringProp>
             </elementProp>
             <elementProp name="" elementType="Header">
               <stringProp name="Header.name">Content-Type</stringProp>
@@ -255,8 +280,8 @@ if (jwt == null || jwt == &quot;NOT_FOUND&quot;) {
           <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="management API headers">
             <collectionProp name="HeaderManager.headers">
               <elementProp name="" elementType="Header">
-                <stringProp name="Header.name">Authorization</stringProp>
-                <stringProp name="Header.value">Bearer ${__P(jwt)}</stringProp>
+                <stringProp name="Header.name">${__P(auth_header)}</stringProp>
+                <stringProp name="Header.value">${__P(auth_value)}</stringProp>
               </elementProp>
               <elementProp name="" elementType="Header">
                 <stringProp name="Header.name">Content-Type</stringProp>

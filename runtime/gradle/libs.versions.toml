@@ -1,0 +1,11 @@
+[versions]
+# The measured runtime: vanilla Eclipse EDC, no extensions of our own.
+edc = "0.15.1"
+
+[libraries]
+edc-bom-controlplane-base = { module = "org.eclipse.edc:controlplane-base-bom", version.ref = "edc" }
+edc-bom-controlplane-sql = { module = "org.eclipse.edc:controlplane-feature-sql-bom", version.ref = "edc" }
+edc-iam-mock = { module = "org.eclipse.edc:iam-mock", version.ref = "edc" }
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version = "9.3.1" }

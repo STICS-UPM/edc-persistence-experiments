@@ -1,0 +1,72 @@
+# The two systems under test, one at a time (profiles):
+#   docker compose --profile memory up -d --build      # baseline: in-memory stores
+#   docker compose --profile postgres up -d --build    # EDC SQL stores on PostgreSQL
+# Both expose the management API on localhost:29193/management (BENCH_MGMT_PORT). Only one profile may run
+# at a time: they share the port so the benchmark target doesn't change between systems.
+#
+# Resources are capped identically for the connector in both variants. In the Postgres
+# variant the database is an additional container with its own cap; that cost is part of
+# the system under test.
+
+x-connector: &connector
+  build:
+    context: .
+  environment:
+    JAVA_OPTS: "-Xms1g -Xmx1g"
+  ports:
+    - "127.0.0.1:${BENCH_MGMT_PORT:-29193}:19193"
+  cpus: 2
+  mem_limit: 2g
+  healthcheck:
+    # Readiness of the observability API: answers once every extension has started and
+    # doesn't touch the stores, so it doesn't disturb the measurements.
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:19191/api/check/readiness"]
+    interval: 2s
+    timeout: 2s
+    retries: 60
+
+services:
+  edc-memory:
+    <<: *connector
+    profiles: ["memory"]
+    build:
+      context: .
+      args:
+        VARIANT: memory
+    image: edc-bench:memory
+
+  edc-postgres:
+    <<: *connector
+    profiles: ["postgres"]
+    build:
+      context: .
+      args:
+        VARIANT: postgres
+    image: edc-bench:postgres
+    environment:
+      JAVA_OPTS: "-Xms1g -Xmx1g"
+      EDC_DATASOURCE_DEFAULT_URL: "jdbc:postgresql://postgres:5432/edc"
+      EDC_DATASOURCE_DEFAULT_USER: "edc"
+      EDC_DATASOURCE_DEFAULT_PASSWORD: "edc"
+      # EDC creates its own tables at start-up (the schemas shipped in the jar).
+      EDC_SQL_SCHEMA_AUTOCREATE: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:16.10@sha256:21f6013073bc6b92830a2129570e2f5ec42a6c734b5a985a41e83aa58f54c3c1
+    environment:
+      POSTGRES_DB: edc
+      POSTGRES_USER: edc
+      POSTGRES_PASSWORD: edc
+    # No volume: every `up` starts from an empty database (the benchmark also cleans the
+    # store before each run). Default PostgreSQL configuration, no tuning.
+    cpus: 2
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edc -d edc"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

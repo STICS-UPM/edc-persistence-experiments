@@ -1,7 +1,7 @@
 # Copy to env/<name>.properties (gitignored) and adjust.
 # The password is NOT stored here: export BENCH_PASSWORD before running.
 
-# Label of the system under test, recorded in metadata.json (e.g. inesdata-postgres, triplestore-fuseki)
+# Label of the system under test, recorded in metadata.json (e.g. inesdata-postgres)
 target_label=inesdata-postgres
 
 # Provider connector management API

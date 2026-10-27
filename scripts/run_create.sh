@@ -3,7 +3,8 @@
 #   asset size class x number of assets x threads x repetition
 # and stores raw JTL + metadata under experiments/perf_store_concurrency_<timestamp>/.
 #
-#   BENCH_PASSWORD=... scripts/run_create.sh -e env/stics.properties
+#   scripts/run_create.sh -e env/edc-memory.properties              # API-key target
+#   BENCH_PASSWORD=... scripts/run_create.sh -e env/inesdata.properties   # Keycloak target
 #
 # threads=1 is S1 (sequential); threads>1 is S2 (parallel). Each run pre-cleans and tears
 # down its assets so every repetition starts from the same store state. Configurations
@@ -46,7 +47,9 @@ while getopts "e:z:n:t:r:w:o:p:h" opt; do
   esac
 done
 [[ -n "${ENV_FILE}" && -f "${ENV_FILE}" ]] || usage
-: "${BENCH_PASSWORD:?export BENCH_PASSWORD with the connector user password}"
+if ! grep -q '^api_key=' "${ENV_FILE}"; then
+  : "${BENCH_PASSWORD:?export BENCH_PASSWORD with the connector user password}"
+fi
 
 JMETER="$("${BENCH_DIR}/scripts/install_jmeter.sh")"
 OUT_DIR="${REPO_ROOT}/experiments/perf_store_concurrency_$(date +%Y-%m-%d_%H-%M-%S)"
@@ -80,10 +83,14 @@ def split(prefix, url):
     port = u.port or (443 if u.scheme == "https" else 80)
     return {f"{prefix}_protocol": u.scheme, f"{prefix}_host": u.hostname, f"{prefix}_port": port}, u.path.rstrip("/")
 mgmt, mgmt_path = split("mgmt", env["mgmt_url"])
-kc, _ = split("kc", env["kc_url"])
-props = {**mgmt, "mgmt_base_path": mgmt_path, **kc,
-         "kc_realm": env["kc_realm"], "kc_client_id": env.get("kc_client_id", "dataspace-users"),
-         "user": env["user"], "password": os.environ["BENCH_PASSWORD"]}
+props = {**mgmt, "mgmt_base_path": mgmt_path}
+if env.get("api_key"):  # vanilla EDC: static key of the token-based auth extension
+    props.update(api_key=env["api_key"], api_key_header=env.get("api_key_header", "X-Api-Key"))
+else:  # Keycloak password grant
+    kc, _ = split("kc", env["kc_url"])
+    props.update(**kc, kc_realm=env["kc_realm"],
+                 kc_client_id=env.get("kc_client_id", "dataspace-users"),
+                 user=env["user"], password=os.environ["BENCH_PASSWORD"])
 for key, value in props.items():
     print(f"{key}={str(value).replace(chr(92), chr(92) * 2)}")
 PY
@@ -100,6 +107,7 @@ PY
 )"
 
 TARGET_LABEL="$(sed -n 's/^target_label=//p' "${ENV_FILE}")"
+TARGET_CONTAINER="$(sed -n 's/^target_container=//p' "${ENV_FILE}")"
 python3 -I - "${OUT_DIR}" "${PLAN}" <<PY
 import json, glob, platform, os, subprocess, sys, datetime
 def sh(*cmd):
@@ -115,12 +123,28 @@ for path in sorted(glob.glob(os.path.join(out_dir, "datasets", "*.json"))):
         "size_class": m["size_class"], "count": m["count"], "bytes": m["selection_bytes"],
         "dataset_sha256": m["dataset_sha256"]}
 first = json.load(open(sorted(glob.glob(os.path.join(out_dir, "datasets", "*.json")))[0]))
+def container(name):
+    """Image and resource limits of the system under test, when it runs in a local container."""
+    if not name:
+        return None
+    raw = sh("docker", "inspect", name)
+    if not raw:
+        return {"name": name, "error": "not found"}
+    c = json.loads(raw)[0]
+    image = json.loads(sh("docker", "image", "inspect", c["Image"]) or "[{}]")[0]
+    return {"name": name, "image": c["Config"]["Image"], "image_id": c["Image"],
+            "image_digests": image.get("RepoDigests"), "nano_cpus": c["HostConfig"]["NanoCpus"],
+            "memory_bytes": c["HostConfig"]["Memory"],
+            "java_opts": next((e.split("=", 1)[1] for e in c["Config"]["Env"]
+                               if e.startswith("JAVA_OPTS=")), None),
+            "started_at": c["State"]["StartedAt"]}
 meta = {
     "experiment_id": os.path.basename(out_dir),
     "timestamp": datetime.datetime.now().isoformat(),
     "measurement_type": "store_concurrency",
     "scenario": "S1_S2_create_assets",
     "target_label": "${TARGET_LABEL:-unknown}",
+    "target_containers": [container(n) for n in "${TARGET_CONTAINER}".split(",") if n],
     "mgmt_url": "$(sed -n 's/^mgmt_url=//p' "${ENV_FILE}")",
     "factors": {"size_class": "${SIZES}".split(), "asset_count": [int(n) for n in "${COUNTS}".split()],
                 "threads": [int(t) for t in "${THREADS}".split()]},
@@ -131,6 +155,7 @@ meta = {
     "datasets": datasets,
     "snapshot": first["snapshot"],
     "population_bytes": first["population_bytes"],
+    "calibration": first.get("calibration"),
     "generator_version": first["generator_version"],
     "git_commit": sh("git", "-C", "${REPO_ROOT}", "rev-parse", "HEAD"),
     "git_dirty": bool(sh("git", "-C", "${REPO_ROOT}", "status", "--porcelain", "--", "${BENCH_DIR}")),

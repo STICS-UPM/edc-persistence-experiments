@@ -1,0 +1,15 @@
+# Vanilla EDC 0.15.1, postgres variant (runtime/docker-compose.yml, profile "postgres").
+# Copy to env/edc-postgres.properties (gitignored).
+
+# Label of the system under test, recorded in metadata.json
+target_label=edc-0.15.1-postgres
+
+# Containers whose image and resource limits are recorded in metadata.json (comma-separated)
+target_container=runtime-edc-postgres-1,runtime-postgres-1
+
+# Management API of the local runtime
+mgmt_url=http://127.0.0.1:29193/management
+
+# Static key of EDC's token-based auth (runtime/config/connector.properties); not a secret,
+# the runtime only listens on localhost.
+api_key=bench-api-key
