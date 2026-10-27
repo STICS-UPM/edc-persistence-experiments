@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# S1/S2 runner: executes jmeter/S1_S2_create_assets.jmx over the factor matrix
+# Runs one operation over the factor matrix
 #   asset size class x number of assets x threads x repetition
-# and stores raw JTL + metadata under experiments/perf_store_concurrency_<timestamp>/.
+# and stores raw JTL + metadata under experiments/perf_store_<operation>_<timestamp>/.
 #
-#   scripts/run_create.sh -e env/edc-memory.properties              # API-key target
-#   BENCH_PASSWORD=... scripts/run_create.sh -e env/inesdata.properties   # Keycloak target
+#   scripts/run_matrix.sh -e env/edc-memory.properties [-s create]          # API-key target
+#   BENCH_PASSWORD=... scripts/run_matrix.sh -e env/inesdata.properties     # Keycloak target
 #
-# threads=1 is S1 (sequential); threads>1 is S2 (parallel). Each run pre-cleans and tears
-# down its assets so every repetition starts from the same store state. Configurations
-# run in a shuffled order (fixed seed) so slow drifts of the environment don't line up
-# with one factor.
+# -s create runs jmeter/S1_S2_create_assets.jmx (runs named S1_* with threads=1, S2_*
+# otherwise); -s read|update|delete|list runs jmeter/S3_S5_read_update_delete_list.jmx
+# (runs named READ_*, UPDATE_*, ...). Each run pre-cleans and tears down its assets so
+# every repetition starts from the same store state. Configurations run in a shuffled
+# order (fixed seed) so slow drifts of the environment don't line up with one factor.
 set -euo pipefail
 
 BENCH_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_ROOT="$(git -C "${BENCH_DIR}" rev-parse --show-toplevel)"
 
 ENV_FILE=""
+OP="create"
 SIZES="small medium large xlarge"
 COUNTS="10 50 100"
 THREADS="1 5 10"
@@ -25,17 +27,18 @@ ORDER_SEED=20261022
 PAUSE=5
 
 usage() {
-  sed -n '2,11p' "$0"
-  echo "Options: -e env file (required)"
+  sed -n '2,13p' "$0"
+  echo "Options: -e env file (required)  -s operation: create|read|update|delete|list (default ${OP})"
   echo "         -z size classes (default \"${SIZES}\")  -n asset counts (default \"${COUNTS}\")"
   echo "         -t thread counts (default \"${THREADS}\"; combinations with threads > assets are skipped)"
   echo "         -r repetitions (default ${REPS})  -w warm-up runs per configuration (default ${WARMUP})"
   echo "         -o run-order seed (default ${ORDER_SEED})  -p pause between runs in s (default ${PAUSE})"
   exit 1
 }
-while getopts "e:z:n:t:r:w:o:p:h" opt; do
+while getopts "e:s:z:n:t:r:w:o:p:h" opt; do
   case "${opt}" in
     e) ENV_FILE="${OPTARG}" ;;
+    s) OP="${OPTARG}" ;;
     z) SIZES="${OPTARG}" ;;
     n) COUNTS="${OPTARG}" ;;
     t) THREADS="${OPTARG}" ;;
@@ -47,12 +50,17 @@ while getopts "e:z:n:t:r:w:o:p:h" opt; do
   esac
 done
 [[ -n "${ENV_FILE}" && -f "${ENV_FILE}" ]] || usage
+case "${OP}" in
+  create) PLAN_FILE="S1_S2_create_assets.jmx" ;;
+  read | update | delete | list) PLAN_FILE="S3_S5_read_update_delete_list.jmx" ;;
+  *) usage ;;
+esac
 if ! grep -q '^api_key=' "${ENV_FILE}"; then
   : "${BENCH_PASSWORD:?export BENCH_PASSWORD with the connector user password}"
 fi
 
 JMETER="$("${BENCH_DIR}/scripts/install_jmeter.sh")"
-OUT_DIR="${REPO_ROOT}/experiments/perf_store_concurrency_$(date +%Y-%m-%d_%H-%M-%S)"
+OUT_DIR="${REPO_ROOT}/experiments/perf_store_${OP}_$(date +%Y-%m-%d_%H-%M-%S)"
 mkdir -p "${OUT_DIR}/jtl" "${OUT_DIR}/logs" "${OUT_DIR}/datasets"
 
 # One dataset per (size class, count); its manifest is kept with the experiment.
@@ -142,7 +150,8 @@ meta = {
     "experiment_id": os.path.basename(out_dir),
     "timestamp": datetime.datetime.now().isoformat(),
     "measurement_type": "store_concurrency",
-    "scenario": "S1_S2_create_assets",
+    "scenario": "${PLAN_FILE%.jmx}",
+    "operation": "${OP}",
     "target_label": "${TARGET_LABEL:-unknown}",
     "target_containers": [container(n) for n in "${TARGET_CONTAINER}".split(",") if n],
     "mgmt_url": "$(sed -n 's/^mgmt_url=//p' "${ENV_FILE}")",
@@ -168,8 +177,8 @@ json.dump(meta, open(os.path.join(out_dir, "metadata.json"), "w"), indent=2)
 PY
 
 run_jmeter() {  # $1 = run name, $2 = dataset dir, $3 = asset count, $4 = threads
-  "${JMETER}" -n -t "${BENCH_DIR}/jmeter/S1_S2_create_assets.jmx" \
-    -q "${PROPS}" -Jdataset_dir="$2" -Jasset_count="$3" -Jthreads="$4" -Jrampup=0 \
+  "${JMETER}" -n -t "${BENCH_DIR}/jmeter/${PLAN_FILE}" \
+    -q "${PROPS}" -Jop="${OP}" -Jdataset_dir="$2" -Jasset_count="$3" -Jthreads="$4" -Jrampup=0 \
     -Jjmeter.save.saveservice.output_format=csv \
     -l "${OUT_DIR}/jtl/$1.jtl" -j "${OUT_DIR}/logs/$1.log" > "${OUT_DIR}/logs/$1.console.log"
 }
@@ -178,7 +187,11 @@ total="$(wc -l <<< "${PLAN}")"
 i=0
 while read -r z n t; do
   i=$((i + 1))
-  scenario=$([[ "${t}" -eq 1 ]] && echo S1 || echo S2)
+  if [[ "${OP}" == create ]]; then
+    scenario=$([[ "${t}" -eq 1 ]] && echo S1 || echo S2)
+  else
+    scenario="${OP^^}"
+  fi
   name="${scenario}_${z}_n${n}_t${t}"
   for ((w = 1; w <= WARMUP; w++)); do
     echo "[${i}/${total}] warm-up ${name} (${w}/${WARMUP})"

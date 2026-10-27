@@ -28,8 +28,8 @@ the experiments separate from the framework.
 | Factor: asset size | `small`, `medium`, `large`: exact bytes of the serialized asset, at the P10, P90 and maximum of a real catalogue; `xlarge` (16 KB): sensitivity level outside the real range |
 | Factor: number of assets | 10, 50, 100 |
 | Factor: concurrency | 1, 5, 10 threads (combinations with more threads than assets are skipped) |
-| Factor: operation | create (S1/S2); read, update, delete, and mixed loads follow |
-| Responses | latency p50/p95/p99, throughput, error rate, consistency (successful operations == assets) |
+| Factor: operation | create (S1/S2), read, update, delete, list (S3–S5); mixed loads follow |
+| Responses | latency p50/p95/p99, throughput, error rate, consistency (successful operations == assets, and the persisted state checked after the run) |
 | Protocol | warm-up, 10 repetitions per configuration, clean store before each run, shuffled run order with a fixed seed |
 | Analysis | latency percentiles pooled over the repetitions (5 or 10, `--max-rep`); throughput as the median across repetitions |
 
@@ -69,8 +69,9 @@ dataset/calibrate.py            derives calibration.json (size distribution and 
 dataset/calibration.json        aggregate statistics only, no record content
 dataset/generate_assets.py      builds synthetic asset payloads of a size class from the calibration (offline)
 jmeter/S1_S2_create_assets.jmx  S1 (sequential) / S2 (parallel): asset creation
+jmeter/S3_S5_read_update_delete_list.jmx  read, update, delete and list assets (-Jop)
 scripts/install_jmeter.sh       downloads the pinned JMeter 5.6.3 and verifies its SHA-512 (into .tools/)
-scripts/run_create.sh           runs the factor matrix against one target and stores the results
+scripts/run_matrix.sh           runs the factor matrix of one operation against one target and stores the results
 scripts/run_comparison.sh       runs the same matrix against each local variant, each on a fresh stack
 analysis/summarize.py           summarizes the JTL files into summary.csv
 analysis/compare.py             compares systems against the baseline (comparison.csv)
@@ -208,12 +209,36 @@ The JMeter plan has three phases:
 
 With `threads=1` it is S1 (sequential); with `threads>1`, S2 (parallel, ramp-up 0).
 
+## S3–S5: Read, Update, Delete, List
+
+`jmeter/S3_S5_read_update_delete_list.jmx` measures one operation per run
+(`-Jop`), on a store that holds exactly the run's N assets:
+
+| Phase | What it does | Label in the JTL |
+|---|---|---|
+| setUp | authentication, prior deletion (204/404) and creation of the run's N assets (200), not measured | `PRE delete asset`, `SEED create asset` |
+| main | the measured operation, each asset exactly once per run (shared CSV reader) | see below (**the measurement**) |
+| tearDown | checks the state the operation left in the store, then deletes the assets (204/404) | `VERIFY asset ...`, `TEARDOWN delete asset` |
+
+| Operation | Request | Success | Check after the run |
+|---|---|---|---|
+| `read` | `GET /v3/assets/{id}` | 200, body has the asset's `@id` | asset unchanged (version 1.0.0) |
+| `update` | `PUT /v3/assets` with the update payload (version 1.1.0, same size) | 204 | asset updated (version 1.1.0) |
+| `delete` | `DELETE /v3/assets/{id}` | 204 | asset gone (404) |
+| `list` | `POST /v3/assets/request`, limit N | 200 and exactly N assets | assets unchanged |
+
+For `list`, each CSV row is one request that returns all N assets, so the
+cost of a query grows with the size of the store. A failed `VERIFY` (a lost
+update or delete) makes the run inconsistent, even if every measured request
+succeeded. Runs are named `READ_*`, `UPDATE_*`, `DELETE_*` and `LIST_*`.
+
 ### Running
 
 Both local variants, one after the other, each on a freshly started stack:
 
 ```bash
-scripts/run_comparison.sh                                   # full matrix, both variants
+scripts/run_comparison.sh                                   # create, full matrix, both variants
+scripts/run_comparison.sh -S "read update delete list"      # the other operations
 scripts/run_comparison.sh -z small -n 10 -t "1 5" -r 1      # quick check
 python3 analysis/compare.py memory=experiments/<dir> postgres=experiments/<dir>
 ```
@@ -222,17 +247,17 @@ One target only (`env/edc-memory.properties`, `env/edc-postgres.properties`
 are created from their templates; a Keycloak target needs `BENCH_PASSWORD`):
 
 ```bash
-scripts/run_create.sh -e env/edc-memory.properties
+scripts/run_matrix.sh -e env/edc-memory.properties -s update
 cp env/inesdata.properties.example env/inesdata.properties && export BENCH_PASSWORD='...'
-scripts/run_create.sh -e env/inesdata.properties
+scripts/run_matrix.sh -e env/inesdata.properties
 ```
 
-Options (defaults in brackets): `-z` size classes [`small medium large xlarge`], `-n`
+Options (defaults in brackets): `-s` operation [`create`], `-z` size classes [`small medium large xlarge`], `-n`
 asset counts [`10 50 100`], `-t` thread counts [`1 5 10`], `-r` repetitions
 [10], `-w` warm-up runs per configuration [1], `-o` run-order seed, `-p` pause
 between runs in seconds [5]. The default matrix has 36 configurations
-(4 × 3 × 3), that is 396 runs per system with the default warm-up and
-repetitions (about 80 minutes per system on the benchmark VM).
+(4 × 3 × 3), that is 396 runs per system and operation with the default
+warm-up and repetitions (about 80 minutes each on the benchmark VM).
 
 Use a test connector: every run creates and deletes `stics-bench-*` assets.
 A Keycloak password is only written to a temporary properties file with 600
@@ -240,7 +265,7 @@ permissions and never appears on JMeter's command line.
 
 ### Results
 
-They are stored in `experiments/perf_store_concurrency_<timestamp>/` (a
+They are stored in `experiments/perf_store_<operation>_<timestamp>/` (a
 git-ignored folder):
 
 - `metadata.json`: factors, shuffled run order and its seed, size of every
@@ -248,11 +273,12 @@ git-ignored folder):
   `target_label`, target URL, image and resource limits of the target
   containers, JMeter and Java versions, and client hardware.
 - `datasets/<class>_n<count>.json`: the manifest of each dataset used.
-- `jtl/<S1|S2>_<class>_n<count>_t<threads>_r<rep>.jtl` (warm-up runs start
+- `jtl/<S1|S2|READ|UPDATE|DELETE|LIST>_<class>_n<count>_t<threads>_r<rep>.jtl` (warm-up runs start
   with `warmup_`) and `logs/`.
 - `summary.csv`: one row per run with its factors, the median asset size,
   samples, errors, mean/p50/p95/p99/max in ms, wall time, ops/s, response
-  codes, and `consistent` (successful creations == number of assets).
+  codes, failed post-run checks (`verify_errors`), and `consistent`
+  (successful operations == number of assets and no failed check).
 
 To compare stores, run the same matrix against each system, changing only
 the `env/` file. `analysis/compare.py` matches the configurations of every
@@ -265,8 +291,7 @@ counts are reported, not dropped.
 
 ## Upcoming Scenarios
 
-S3 read/query, S4 update (the `update/` payloads are already generated), S5
-delete, S6 mixed load, S7 concurrent updates of the same asset, and S8
+S6 mixed load, S7 concurrent updates of the same asset, and S8
 negotiation/transfer with several control plane replicas (exercises the
 triplestore's lease algorithm).
 

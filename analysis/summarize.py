@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Summarize the JTL files of a store-concurrency experiment into summary.csv.
 
-One row per run (warm-up runs excluded) for the measured label (default "CREATE asset"),
+One row per run (warm-up runs excluded) for the measured label of its scenario (LABELS),
 with the run's factors (scenario, size class, asset count, threads, repetition), the
 median asset size of its dataset, and: samples, errors, latency percentiles (ms), wall
 time of the measured phase and throughput. It also flags runs whose successful sample
@@ -20,7 +20,13 @@ import sys
 from pathlib import Path
 
 RUN_NAME = re.compile(
-    r"^(?P<scenario>S\d+)_(?P<size>[a-z]+)_n(?P<count>\d+)_t(?P<threads>\d+)_r(?P<rep>\d+)$")
+    r"^(?P<scenario>S\d+|READ|UPDATE|DELETE|LIST)_(?P<size>[a-z]+)_n(?P<count>\d+)"
+    r"_t(?P<threads>\d+)_r(?P<rep>\d+)$")
+# Measured JTL label of each scenario of the run names.
+LABELS = {"S1": "CREATE asset", "S2": "CREATE asset", "READ": "READ asset",
+          "UPDATE": "UPDATE asset", "DELETE": "DELETE asset", "LIST": "LIST assets"}
+# Post-run checks of the persisted state (tearDown of the read/update/delete/list plan).
+VERIFY_PREFIX = "VERIFY "
 
 
 def percentile(sorted_values: list[int], q: float) -> float:
@@ -32,9 +38,12 @@ def percentile(sorted_values: list[int], q: float) -> float:
 
 
 def summarize_run(path: Path, label: str) -> dict:
-    elapsed, starts, ends, errors, codes = [], [], [], 0, {}
+    elapsed, starts, ends, errors, codes, verify_errors = [], [], [], 0, {}, 0
     with path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
+            if row["label"].startswith(VERIFY_PREFIX):
+                verify_errors += row["success"] != "true"
+                continue
             if row["label"] != label:
                 continue
             ms, ts = int(row["elapsed"]), int(row["timeStamp"])
@@ -58,13 +67,14 @@ def summarize_run(path: Path, label: str) -> dict:
         "wall_s": wall_s,
         "throughput_ops_s": len(elapsed) / wall_s if wall_s else math.nan,
         "response_codes": ";".join(f"{code}:{n}" for code, n in sorted(codes.items())),
+        "verify_errors": verify_errors,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("experiment_dir", type=Path)
-    parser.add_argument("--label", default="CREATE asset")
+    parser.add_argument("--label", help="measured label (default: the scenario's, see LABELS)")
     args = parser.parse_args(argv)
 
     rows = []
@@ -75,12 +85,13 @@ def main(argv: list[str] | None = None) -> int:
         expected = int(match["count"])
         manifest = args.experiment_dir / "datasets" / f"{match['size']}_n{expected}.json"
         bytes_median = json.loads(manifest.read_text())["selection_bytes"]["median"]
-        stats = summarize_run(jtl, args.label)
+        stats = summarize_run(jtl, args.label or LABELS[match["scenario"]])
         ok = stats["samples"] - stats["errors"]
         rows.append({"run": jtl.stem, "scenario": match["scenario"], "size_class": match["size"],
                      "asset_bytes_median": bytes_median, "asset_count": expected,
                      "threads": int(match["threads"]), "rep": int(match["rep"]), **stats,
-                     "consistent": ok == expected})
+                     # every operation succeeded once and the persisted state is the expected one
+                     "consistent": ok == expected and stats["verify_errors"] == 0})
     order = {"small": 0, "medium": 1, "large": 2, "xlarge": 3}
     rows.sort(key=lambda r: (order.get(r["size_class"], 9), r["asset_count"], r["threads"], r["rep"]))
     if not rows:

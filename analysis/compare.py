@@ -31,13 +31,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from summarize import RUN_NAME, percentile  # noqa: E402
+from summarize import LABELS, RUN_NAME, percentile  # noqa: E402
 
 KEY = ("scenario", "size_class", "asset_bytes_median", "asset_count", "threads")
 ORDER = {"small": 0, "medium": 1, "large": 2, "xlarge": 3}
 
 
-def pooled_latencies(experiment: Path, label: str, max_rep: int | None) -> dict:
+def pooled_latencies(experiment: Path, label: str | None, max_rep: int | None) -> dict:
     """(scenario, size, count, threads) -> successful latencies of every kept repetition."""
     pooled: dict[tuple, list[int]] = {}
     for jtl in sorted((experiment / "jtl").glob("*.jtl")):
@@ -48,11 +48,11 @@ def pooled_latencies(experiment: Path, label: str, max_rep: int | None) -> dict:
         with jtl.open(newline="", encoding="utf-8") as handle:
             pooled.setdefault(key, []).extend(
                 int(r["elapsed"]) for r in csv.DictReader(handle)
-                if r["label"] == label and r["success"] == "true")
+                if r["label"] == (label or LABELS[m["scenario"]]) and r["success"] == "true")
     return pooled
 
 
-def load(experiment: Path, label: str, max_rep: int | None) -> dict:
+def load(experiment: Path, label: str | None, max_rep: int | None) -> dict:
     runs: dict[tuple, list[dict]] = {}
     with (experiment / "summary.csv").open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("systems", nargs="+", metavar="label=experiment_dir")
     parser.add_argument("--baseline", help="label of the baseline (default: the first one)")
     parser.add_argument("--max-rep", type=int, help="keep only repetitions 1..K")
-    parser.add_argument("--label", default="CREATE asset", help="measured JTL label")
+    parser.add_argument("--label", help="measured JTL label (default: the scenario's)")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
 
