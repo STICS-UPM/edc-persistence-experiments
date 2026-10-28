@@ -35,6 +35,57 @@ updated or deleted, as expected).
 **Volume:** 5 operations × 2 systems × 360 runs = 3,600 runs, with 0 errors,
 0 inconsistent counts and 0 failed state checks.
 
+## Table A: Artifacts Sent
+
+| Artifact | Type | Number | Language | Size (bytes) |
+|---|---|---|---|---|
+| Asset, `small` | EDC Management API v3 asset (JSON-LD): 20 DCAT/EDC properties + `HttpData` address | 10, 50, 100 per run | English (synthetic) | 1,522 (P10 of the real catalogue) |
+| Asset, `medium` | same | 10, 50, 100 per run | English (synthetic) | 1,936 (P90) |
+| Asset, `large` | same | 10, 50, 100 per run | English (synthetic) | 4,042 (max) |
+| Asset, `xlarge` | same | 10, 50, 100 per run | English (synthetic) | 16,384 (sensitivity level) |
+| Update payload (update only) | the same asset with `version` 1.1.0 and a new modification date | one per asset | English (synthetic) | same as the asset it replaces |
+| Policies, contract definitions | not sent | — | — | — |
+| Data (file contents) | not sent: the `HttpData` address points to a local endpoint, never dereferenced | — | — | — |
+
+- Every asset of a class has exactly the target size (compact UTF-8 JSON of
+  the create request); only the description length changes between classes.
+- Shape and sizes are calibrated on 17,038 records of the Slovak National Open
+  Data Catalogue (`data.slovensko.sk`, snapshot of 2026-10-22). Only aggregate
+  statistics are used, no record content.
+- Assets are deterministic (SHA-256 counter stream, generator 4.1.0) and
+  nested: the 10 assets of a class are the first 10 of its 50 and 100.
+- Measured requests: 19,200 per operation and system (36 configurations × 10
+  repetitions × N), 192,000 in total, plus unmeasured warm-up, seed and
+  clean-up requests.
+
+## Table B: Operations
+
+| Operation | Done | Request | Success criterion | Check after the run |
+|---|---|---|---|---|
+| Create (S1 sequential, S2 parallel) | yes | `POST /v3/assets` | 200 | the N assets exist (deleted in tear-down: 204) |
+| Read (S3) | yes | `GET /v3/assets/{id}` | 200 and the body has the asset's `@id` | assets unchanged (version 1.0.0) |
+| Update (S4) | yes | `PUT /v3/assets` | 204 | every asset updated (version 1.1.0) |
+| Delete (S5) | yes | `DELETE /v3/assets/{id}` | 204 | every asset gone (404) |
+| List (S5) | yes | `POST /v3/assets/request`, limit N, no filter | 200 and exactly N assets | assets unchanged |
+| Mixed load (S6) | no | — | — | next step: needs an agreed mix of operations |
+| Concurrent updates of one asset (S7) | no | — | — | next step: tests consistency under contention, not cost |
+| Negotiation and transfer (S8) | no | — | — | needs a second connector and a data plane; exercises the state machine and the triplestore's lease algorithm |
+| Policies and contract definitions | no | — | — | kept fixed: they don't change with the assets; a short size check to justify this is pending |
+| Filtered queries, catalogue requests | no | — | — | list covers the full scan; filters and DSP catalogue requests involve query translation and policy evaluation, measured separately later |
+
+**How each operation is measured.** JMeter 5.6.3 on the same VM as the
+systems. Each run starts on a store that holds exactly what the operation
+needs (nothing for create; the run's N assets, created unmeasured in setUp,
+otherwise). Threads share one CSV reader, so each asset is used exactly once
+per run.
+
+- **Latency:** JMeter's elapsed time of each successful request, in whole
+  milliseconds. p50/p95/p99 are pooled over the repetitions.
+- **Throughput:** successful requests divided by the wall time of the measured
+  phase; the median over the repetitions is reported.
+- **Errors:** failed samples.
+- **Consistency:** successful requests == N and no failed post-run check.
+
 ## Results
 
 Median PostgreSQL / baseline ratio over all configurations (latency: × slower;
