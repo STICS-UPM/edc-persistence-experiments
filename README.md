@@ -20,6 +20,8 @@ This repository started as a folder of the
 (`validation/performance/triplestore_concurrency/`) and was moved here to keep
 the experiments separate from the framework.
 
+To run everything on your own machine, follow [REPRODUCING.md](./REPRODUCING.md).
+
 ## Experimental Design
 
 | | |
@@ -62,6 +64,7 @@ trivial local data endpoint.
 ## Structure
 
 ```
+REPRODUCING.md                  step-by-step guide to run every experiment locally
 runtime/                        vanilla EDC 0.15.1 control plane: Gradle build, Dockerfile, docker-compose (memory / postgres)
 dataset/fetch_sk_catalog.py     freezes a snapshot of the Slovak national catalogue (SPARQL, needs network)
 dataset/sources/sk-catalog/     the committed snapshot the calibration is derived from
