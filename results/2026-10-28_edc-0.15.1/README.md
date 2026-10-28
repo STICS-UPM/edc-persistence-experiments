@@ -2,7 +2,8 @@
 
 Full matrix of every operation on both local variants (`runtime/`): 4 size
 classes × 3 asset counts × 3 thread counts × 10 repetitions, plus one warm-up
-run per configuration. 10 experiments of 360 measured runs, 3,600 in total,
+run per configuration. A short overview of the tests, results and
+conclusions is in [SUMMARY.md](./SUMMARY.md). 10 experiments of 360 measured runs, 3,600 in total,
 with 0 errors, 0 inconsistent runs and 0 failed post-run checks.
 
 Run on the benchmark VM (`stics2test`: 8 CPUs, 16 GB, Linux 6.8, x86_64), one
