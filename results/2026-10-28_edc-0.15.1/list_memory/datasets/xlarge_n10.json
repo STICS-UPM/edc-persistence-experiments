@@ -1,0 +1,64 @@
+{
+  "generator": "dataset/generate_assets.py",
+  "generator_version": "4.1.0",
+  "size_class": "xlarge",
+  "size_quantile": "fixed",
+  "target_bytes": 16384,
+  "count": 10,
+  "id_prefix": "stics-bench",
+  "data_base_url": "http://bench-data:8080/assets",
+  "size_metric": "bytes of the compact UTF-8 JSON create payload, id of 17 characters",
+  "selection_bytes": {
+    "n": 10,
+    "min": 16384,
+    "median": 16384,
+    "max": 16384
+  },
+  "population_bytes": {
+    "n": 17038,
+    "min": 1127,
+    "p10": 1522,
+    "p25": 1534,
+    "median": 1554,
+    "p75": 1686,
+    "p90": 1936,
+    "max": 4042,
+    "mean": 1644.4
+  },
+  "calibration": {
+    "file": "calibration.json",
+    "sha256": "960171b87904d43182a0a4690647db4798518fca0df84afa0de4b8982f65e57c",
+    "version": "1.0.0"
+  },
+  "snapshot": {
+    "file": "snapshot-2026-10-22.json.gz",
+    "sha256": "a0dca0769582ded4d21d346365b586de3fe9da909a7748143bd0c78d682c61a7",
+    "retrieved_at": "2026-10-22T11:19:54+00:00",
+    "endpoint": "https://data.slovensko.sk/api/sparql",
+    "records_sha256": "8d566614d560da697d8284bf292078e3b0322ac0650bb3a6e4024b881413dc12"
+  },
+  "dataset_sha256": "c1d8234f9de7757dfd903b43ed5e96dad85d6b37b71082f266eced355a382315",
+  "files": {
+    "assets.csv": "144f8bcae5025c073dd12d0825e0aa99d261796644fa0cbaf4133be71beacb1d",
+    "create/stics-bench-x0000.json": "0aa08d37b8b1b39d24b04858ca900fc3f2f08d4552576d993ed4b4d5c6d88fb6",
+    "create/stics-bench-x0001.json": "6b9cce8c555a7621dbac3964ccb632cdb9f7a06a5a89c4e1a74997b82e3b5490",
+    "create/stics-bench-x0002.json": "6168dc9329cf09a373c71eb497aaf679e24485cbe6a76d5a502825b7fbc84e14",
+    "create/stics-bench-x0003.json": "0afe2c866e0f536798ee38b27a3ee9e2d49b9bb14a081e89b3d831f0dca32a62",
+    "create/stics-bench-x0004.json": "1f7f4a2a7c89ce5b1b9a760845627ee5ab6a7783efd3013d897ee0042dc6484e",
+    "create/stics-bench-x0005.json": "14ad4cbccfa62bd641ccbee2da750f723723ffc6cae136d02a3f35a4ee0575a4",
+    "create/stics-bench-x0006.json": "34cee21b941f6c4c801dad75a9f2e73c297fbb8da8230711f8ded058277dc080",
+    "create/stics-bench-x0007.json": "c3d2e292eaaf02bf058392f2ee4505dccde05737508af6a33e82dc718498ce0b",
+    "create/stics-bench-x0008.json": "57ca514e442d17f04d82ca895ba063e9384d2fb7ba5162505c1524df2f7c9e91",
+    "create/stics-bench-x0009.json": "e3bebd17ad9a6f26076d081ad9428613522fd7ecadc5bf413612b3d79bbcda5d",
+    "update/stics-bench-x0000.json": "1deff1457d8841ca5927306c062a1dca3dec5bbe2378fe99e1bfdc55102d4087",
+    "update/stics-bench-x0001.json": "9de73bc37ae355e40c541972757e2ffb6ca43b99efb056c6a71155af31a9c65d",
+    "update/stics-bench-x0002.json": "edae9bff2f925c701fbe6895a173f260c592ceb1b3759256ca7ef50147383a2d",
+    "update/stics-bench-x0003.json": "120d739ef488726a81bd411bf2a162391da02536a27ccf398219cb6537e39ae4",
+    "update/stics-bench-x0004.json": "5117d420e3da36978eb2ad1702e26a6c00594ccad2cefd0dd37930b819f53978",
+    "update/stics-bench-x0005.json": "7ae43e38f232175c9ba5dbf955522f265b924371150408e347ffdd8f8fcc8402",
+    "update/stics-bench-x0006.json": "33b11de6dc76acc4b5346c7929cfec35994cb95645937c8afe03719fc1e14b13",
+    "update/stics-bench-x0007.json": "f80f426c6f8acfbffc368cf93ebe55f039781e98c6238e330c1bbf8dd67be994",
+    "update/stics-bench-x0008.json": "36bd2a968c965a0666a6ebdfaf8bbf2fce9c5b60c117f1d9d793daf278943b51",
+    "update/stics-bench-x0009.json": "39c0ade7ca56dc07a2c5d6ca2e06744a196591219becb8c37a3066a0706dc8ef"
+  }
+}

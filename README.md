@@ -65,6 +65,7 @@ trivial local data endpoint.
 
 ```
 REPRODUCING.md                  step-by-step guide to run every experiment locally
+results/                        published results (summaries + compressed raw JMeter data)
 runtime/                        vanilla EDC 0.15.1 control plane: Gradle build, Dockerfile, docker-compose (memory / postgres)
 dataset/fetch_sk_catalog.py     freezes a snapshot of the Slovak national catalogue (SPARQL, needs network)
 dataset/sources/sk-catalog/     the committed snapshot the calibration is derived from
@@ -282,6 +283,9 @@ git-ignored folder):
   samples, errors, mean/p50/p95/p99/max in ms, wall time, ops/s, response
   codes, failed post-run checks (`verify_errors`), and `consistent`
   (successful operations == number of assets and no failed check).
+
+Published results are in [`results/`](./results/); the first full run is
+[`results/2026-10-28_edc-0.15.1/`](./results/2026-10-28_edc-0.15.1/).
 
 To compare stores, run the same matrix against each system, changing only
 the `env/` file. `analysis/compare.py` matches the configurations of every

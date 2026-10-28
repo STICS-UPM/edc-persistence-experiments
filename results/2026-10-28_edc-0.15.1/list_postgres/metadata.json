@@ -1,0 +1,404 @@
+{
+  "experiment_id": "perf_store_list_2026-10-28_02-29-34",
+  "timestamp": "2026-10-28T02:29:36.776615",
+  "measurement_type": "store_concurrency",
+  "scenario": "S3_S5_read_update_delete_list",
+  "operation": "list",
+  "target_label": "edc-0.15.1-postgres",
+  "target_containers": [
+    {
+      "name": "runtime-edc-postgres-1",
+      "image": "edc-bench:postgres",
+      "image_id": "sha256:651d2d6af3b6dde7ea7dca99728b256f8dab7d1c2212ac90bd4b73b961e74c01",
+      "image_digests": [],
+      "nano_cpus": 2000000000,
+      "memory_bytes": 2147483648,
+      "java_opts": "-Xms1g -Xmx1g",
+      "started_at": "2026-10-28T02:29:27.996792853Z"
+    },
+    {
+      "name": "runtime-postgres-1",
+      "image": "postgres:16.10@sha256:21f6013073bc6b92830a2129570e2f5ec42a6c734b5a985a41e83aa58f54c3c1",
+      "image_id": "sha256:23ab7b9541a25c07fd6f64c6021b5389908e62bb9ff24364c9d3c3aacb8b9963",
+      "image_digests": [
+        "postgres@sha256:21f6013073bc6b92830a2129570e2f5ec42a6c734b5a985a41e83aa58f54c3c1"
+      ],
+      "nano_cpus": 2000000000,
+      "memory_bytes": 2147483648,
+      "java_opts": null,
+      "started_at": "2026-10-28T02:29:25.189050175Z"
+    }
+  ],
+  "mgmt_url": "http://127.0.0.1:29193/management",
+  "factors": {
+    "size_class": [
+      "small",
+      "medium",
+      "large",
+      "xlarge"
+    ],
+    "asset_count": [
+      10,
+      50,
+      100
+    ],
+    "threads": [
+      1,
+      5,
+      10
+    ]
+  },
+  "repetitions": 10,
+  "warmup_runs_per_configuration": 1,
+  "run_order_seed": 20261022,
+  "run_order": [
+    {
+      "size_class": "medium",
+      "asset_count": 10,
+      "threads": 5
+    },
+    {
+      "size_class": "small",
+      "asset_count": 100,
+      "threads": 10
+    },
+    {
+      "size_class": "large",
+      "asset_count": 100,
+      "threads": 5
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 100,
+      "threads": 1
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 50,
+      "threads": 10
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 50,
+      "threads": 1
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 100,
+      "threads": 5
+    },
+    {
+      "size_class": "small",
+      "asset_count": 10,
+      "threads": 10
+    },
+    {
+      "size_class": "small",
+      "asset_count": 50,
+      "threads": 10
+    },
+    {
+      "size_class": "large",
+      "asset_count": 50,
+      "threads": 10
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 50,
+      "threads": 5
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 10,
+      "threads": 5
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 10,
+      "threads": 10
+    },
+    {
+      "size_class": "large",
+      "asset_count": 10,
+      "threads": 10
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 50,
+      "threads": 5
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 100,
+      "threads": 5
+    },
+    {
+      "size_class": "large",
+      "asset_count": 100,
+      "threads": 1
+    },
+    {
+      "size_class": "large",
+      "asset_count": 50,
+      "threads": 1
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 50,
+      "threads": 10
+    },
+    {
+      "size_class": "large",
+      "asset_count": 10,
+      "threads": 5
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 10,
+      "threads": 1
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 10,
+      "threads": 1
+    },
+    {
+      "size_class": "small",
+      "asset_count": 100,
+      "threads": 1
+    },
+    {
+      "size_class": "small",
+      "asset_count": 10,
+      "threads": 5
+    },
+    {
+      "size_class": "small",
+      "asset_count": 50,
+      "threads": 5
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 100,
+      "threads": 10
+    },
+    {
+      "size_class": "large",
+      "asset_count": 100,
+      "threads": 10
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 100,
+      "threads": 10
+    },
+    {
+      "size_class": "small",
+      "asset_count": 10,
+      "threads": 1
+    },
+    {
+      "size_class": "xlarge",
+      "asset_count": 50,
+      "threads": 1
+    },
+    {
+      "size_class": "small",
+      "asset_count": 100,
+      "threads": 5
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 100,
+      "threads": 1
+    },
+    {
+      "size_class": "small",
+      "asset_count": 50,
+      "threads": 1
+    },
+    {
+      "size_class": "medium",
+      "asset_count": 10,
+      "threads": 10
+    },
+    {
+      "size_class": "large",
+      "asset_count": 10,
+      "threads": 1
+    },
+    {
+      "size_class": "large",
+      "asset_count": 50,
+      "threads": 5
+    }
+  ],
+  "datasets": {
+    "large_n10": {
+      "size_class": "large",
+      "count": 10,
+      "bytes": {
+        "n": 10,
+        "min": 4042,
+        "median": 4042,
+        "max": 4042
+      },
+      "dataset_sha256": "23f5b3ccd559480bafde0ae0daee4a2a748d68984930d2bff3a1e2d3ce2ee716"
+    },
+    "large_n100": {
+      "size_class": "large",
+      "count": 100,
+      "bytes": {
+        "n": 100,
+        "min": 4042,
+        "median": 4042,
+        "max": 4042
+      },
+      "dataset_sha256": "e4e74d95334f4c98fe31db5ae9f8638fc22d50ef31a3140c34ddffcbb326dbde"
+    },
+    "large_n50": {
+      "size_class": "large",
+      "count": 50,
+      "bytes": {
+        "n": 50,
+        "min": 4042,
+        "median": 4042,
+        "max": 4042
+      },
+      "dataset_sha256": "7eaf9f6744160ab01c2f985d39072a19ec82932fac056680692054d6b7818c9c"
+    },
+    "medium_n10": {
+      "size_class": "medium",
+      "count": 10,
+      "bytes": {
+        "n": 10,
+        "min": 1936,
+        "median": 1936,
+        "max": 1936
+      },
+      "dataset_sha256": "550ecfa7bdc5361ba80d5fe31ce7ccf48a7818e294dd55d6b893196e742dd54f"
+    },
+    "medium_n100": {
+      "size_class": "medium",
+      "count": 100,
+      "bytes": {
+        "n": 100,
+        "min": 1936,
+        "median": 1936,
+        "max": 1936
+      },
+      "dataset_sha256": "52f67f1046a8bfb870d460650a5977f67b3d56a8a04b4656871d323da3799f93"
+    },
+    "medium_n50": {
+      "size_class": "medium",
+      "count": 50,
+      "bytes": {
+        "n": 50,
+        "min": 1936,
+        "median": 1936,
+        "max": 1936
+      },
+      "dataset_sha256": "1239237cebabba609082b148a55de0a1941607a1c64ff951e3e891e45001e772"
+    },
+    "small_n10": {
+      "size_class": "small",
+      "count": 10,
+      "bytes": {
+        "n": 10,
+        "min": 1522,
+        "median": 1522,
+        "max": 1522
+      },
+      "dataset_sha256": "e3879e7de9061afda1022fe030b123929e01542d9884a2ade0a5223c6dbab2d8"
+    },
+    "small_n100": {
+      "size_class": "small",
+      "count": 100,
+      "bytes": {
+        "n": 100,
+        "min": 1522,
+        "median": 1522,
+        "max": 1522
+      },
+      "dataset_sha256": "1f8957f65f8297abb1facc65a9e36a2c84b9e559bd54c9e488dad6beae58dc6e"
+    },
+    "small_n50": {
+      "size_class": "small",
+      "count": 50,
+      "bytes": {
+        "n": 50,
+        "min": 1522,
+        "median": 1522,
+        "max": 1522
+      },
+      "dataset_sha256": "7038fa83fbb02bece189f26d933bbbb366d4acfcd5ca845f678c2541305135a0"
+    },
+    "xlarge_n10": {
+      "size_class": "xlarge",
+      "count": 10,
+      "bytes": {
+        "n": 10,
+        "min": 16384,
+        "median": 16384,
+        "max": 16384
+      },
+      "dataset_sha256": "c1d8234f9de7757dfd903b43ed5e96dad85d6b37b71082f266eced355a382315"
+    },
+    "xlarge_n100": {
+      "size_class": "xlarge",
+      "count": 100,
+      "bytes": {
+        "n": 100,
+        "min": 16384,
+        "median": 16384,
+        "max": 16384
+      },
+      "dataset_sha256": "396d86627659ea3992a8deb03f858bff5437821468bcf30837a50b98ae9b643a"
+    },
+    "xlarge_n50": {
+      "size_class": "xlarge",
+      "count": 50,
+      "bytes": {
+        "n": 50,
+        "min": 16384,
+        "median": 16384,
+        "max": 16384
+      },
+      "dataset_sha256": "d0a4bc38199b564548bf03db2c46024b4fad866686aac1fe9887fd623bd65b4c"
+    }
+  },
+  "snapshot": {
+    "file": "snapshot-2026-10-22.json.gz",
+    "sha256": "a0dca0769582ded4d21d346365b586de3fe9da909a7748143bd0c78d682c61a7",
+    "retrieved_at": "2026-10-22T11:19:54+00:00",
+    "endpoint": "https://data.slovensko.sk/api/sparql",
+    "records_sha256": "8d566614d560da697d8284bf292078e3b0322ac0650bb3a6e4024b881413dc12"
+  },
+  "population_bytes": {
+    "n": 17038,
+    "min": 1127,
+    "p10": 1522,
+    "p25": 1534,
+    "median": 1554,
+    "p75": 1686,
+    "p90": 1936,
+    "max": 4042,
+    "mean": 1644.4
+  },
+  "calibration": {
+    "file": "calibration.json",
+    "sha256": "960171b87904d43182a0a4690647db4798518fca0df84afa0de4b8982f65e57c",
+    "version": "1.0.0"
+  },
+  "generator_version": "4.1.0",
+  "git_commit": "9155140456b4a1b89b717600d6cbfbf221c0dc7e",
+  "git_dirty": false,
+  "jmeter": "5.6.3",
+  "java": "openjdk version \"17.0.20.1\" 2026-08-18",
+  "client_host": {
+    "hostname": "stics2test",
+    "os": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "cpus": 8,
+    "mem_total_kb": 16374604
+  }
+}

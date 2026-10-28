@@ -13,3 +13,5 @@ __pycache__/
 # Gradle build of the EDC runtime
 runtime/.gradle/
 runtime/**/build/
+results/*/*/jtl/
+results/*/*/logs/

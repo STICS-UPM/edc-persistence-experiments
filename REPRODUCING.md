@@ -126,4 +126,5 @@ Median PostgreSQL / baseline ratio over all configurations:
 | delete | ×3.5 | ×5.5 | 0.31–0.36 |
 | list | ×1.16 | ×1.1 | ~0.93 |
 
-5 and 10 repetitions lead to the same conclusions.
+5 and 10 repetitions lead to the same conclusions. The data, including the raw
+JMeter results, is in [`results/2026-10-28_edc-0.15.1/`](./results/2026-10-28_edc-0.15.1/).
