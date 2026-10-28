@@ -37,6 +37,13 @@ plan, the runtime and the dataset generator are identical.
 - `comparison.csv`, `comparison_rep5.csv` (baseline folders only): the
   comparison with PostgreSQL over 10 and over the first 5 repetitions.
 
+`figures/` holds the plots of [SUMMARY.md](./SUMMARY.md); to redraw them
+(needs matplotlib, `analysis/requirements-plot.txt`):
+
+```bash
+python3 analysis/plot_results.py results/2026-10-28_edc-0.15.1
+```
+
 To recompute a comparison from the raw data:
 
 ```bash

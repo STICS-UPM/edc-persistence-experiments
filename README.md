@@ -79,6 +79,7 @@ scripts/run_matrix.sh           runs the factor matrix of one operation against 
 scripts/run_comparison.sh       runs the same matrix against each local variant, each on a fresh stack
 analysis/summarize.py           summarizes the JTL files into summary.csv
 analysis/compare.py             compares systems against the baseline (comparison.csv)
+analysis/plot_results.py        draws the figures of a results folder (needs matplotlib)
 env/*.properties.example        targets: edc-memory, edc-postgres (API key), inesdata (Keycloak, no password)
 ```
 

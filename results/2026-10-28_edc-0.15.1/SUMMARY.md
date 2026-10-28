@@ -48,6 +48,8 @@ throughput: share of the baseline's operations per second):
 | Delete | ×3.5 | ×5.5 | 31–36 % |
 | List | ×1.16 | ×1.1 | ~93 % |
 
+![PostgreSQL / baseline latency ratio per operation and thread count](./figures/ratio_by_operation.png)
+
 Example, 1,936 B assets, 100 assets (baseline → PostgreSQL):
 
 | Operation | p50, 1 thread | p95, 10 threads | ops/s, 10 threads |
@@ -57,6 +59,10 @@ Example, 1,936 B assets, 100 assets (baseline → PostgreSQL):
 | Update | 3 → 8 ms | 8 → 34 ms | 1,639 → 585 |
 | Delete | 1 → 7 ms | 6 → 33 ms | 2,356 → 614 |
 | List (100 assets) | 36 → 40 ms | 381 → 379 ms | 33 → 33 |
+
+![Latency and throughput vs threads, 100 assets of 1.9 KB](./figures/absolute_n100.png)
+
+![Effect of asset size on the PostgreSQL overhead](./figures/size_effect.png)
 
 ## Conclusions
 
@@ -74,4 +80,5 @@ Example, 1,936 B assets, 100 assets (baseline → PostgreSQL):
    noisy on both systems; the medians over all configurations are the figures
    to quote.
 
-The data behind every figure is in this folder (see [README.md](./README.md)).
+The figures are drawn by `analysis/plot_results.py` from the `comparison.csv`
+files. The data behind every figure is in this folder (see [README.md](./README.md)).
