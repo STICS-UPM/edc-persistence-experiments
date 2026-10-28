@@ -26,6 +26,7 @@ macOS the system bash (3.2) is too old: `brew install bash coreutils`.
 ```bash
 git clone git@github.com:STICS-UPM/edc-persistence-experiments.git
 cd edc-persistence-experiments
+git checkout feature/edc-0.15.1-runtime-variants   # until it is merged into main
 ```
 
 ## 3. The Systems Under Test
