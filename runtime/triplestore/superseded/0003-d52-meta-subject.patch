@@ -1,0 +1,151 @@
+From d95e447d9596b6710ae9f55148150b8a58bad769 Mon Sep 17 00:00:00 2001
+From: luciamartinnunez
+Date: Thu, 26 Nov 2026 16:06:20 +0000
+Subject: [PATCH] Use the meta-subject in every QueryBuilder and lease
+ operation (D52)
+
+---
+ .../common/lease/QueryBuilderLease.java       | 10 +++++--
+ .../common/lease/SparqlStoreLease.java        |  7 +++--
+ .../extension/common/store/QueryBuilder.java  | 28 +++++++++++++------
+ 3 files changed, 31 insertions(+), 14 deletions(-)
+
+diff --git a/src/main/java/org/eclipse/edc/extension/common/lease/QueryBuilderLease.java b/src/main/java/org/eclipse/edc/extension/common/lease/QueryBuilderLease.java
+index e1eb8c8..6bf4b1e 100644
+--- a/src/main/java/org/eclipse/edc/extension/common/lease/QueryBuilderLease.java
++++ b/src/main/java/org/eclipse/edc/extension/common/lease/QueryBuilderLease.java
+@@ -24,16 +24,20 @@ public class QueryBuilderLease {
+                                     String jsonEscaped) {
+ 
+         var hasPc = participantContext != null && !participantContext.isBlank();
++        // Same layout as QueryBuilder (plan decision D52): the meta-subject holds the index fields,
++        // the lease fields and the JSON, and links to the entity subject with edc:unfoldedArtefact.
++        var metaSubject = QueryBuilder.metaSubject(namedGraphIri, entitySubject);
+         var pcTriple = hasPc ? "    edc:participantContextId \"" + participantContext + "\" ;\n" : "";
+ 
+         return  "PREFIX edc: <https://w3id.org/edc/v0.0.1/ns/>\n"
+                 + "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n"
+                 + "DELETE {\n" // TODO: Maybe here remove only relevant triplets, those: edc:id, edc:state, edc:stateTimestamp, and edc:json11Serialization
+-                + "  GRAPH <" + namedGraphIri + "> { <" + entitySubject + "> ?p ?o . }\n"
++                + "  GRAPH <" + namedGraphIri + "> { <" + metaSubject + "> ?p ?o . }\n"
+                 + "}\n"
+                 + "INSERT {\n"
+                 + "  GRAPH <" + namedGraphIri + "> {\n"
+-                + "    <" + entitySubject + "> a edc:" + storeEntity + " ;\n"
++                + "    <" + metaSubject + "> a edc:" + storeEntity + " ;\n"
++                + "    edc:unfoldedArtefact <" + entitySubject + "> ;\n"
+                 + "    edc:id \"" + entitySubject + "\" ;\n"
+                 + "    edc:state \"" + stateValue + "\" ;\n"
+                 + "    edc:stateTimestamp \"" + timestamp + "\"^^xsd:long ;\n"
+@@ -42,7 +46,7 @@ public class QueryBuilderLease {
+                 + "  }\n"
+                 + "}\n"
+                 + "WHERE {\n"
+-                + "  OPTIONAL { GRAPH <" + namedGraphIri + "> { <" + entitySubject + "> ?p ?o . } }\n"
++                + "  OPTIONAL { GRAPH <" + namedGraphIri + "> { <" + metaSubject + "> ?p ?o . } }\n"
+                 + "}\n";
+     }
+ 
+diff --git a/src/main/java/org/eclipse/edc/extension/common/lease/SparqlStoreLease.java b/src/main/java/org/eclipse/edc/extension/common/lease/SparqlStoreLease.java
+index 836fbcf..cfafba9 100644
+--- a/src/main/java/org/eclipse/edc/extension/common/lease/SparqlStoreLease.java
++++ b/src/main/java/org/eclipse/edc/extension/common/lease/SparqlStoreLease.java
+@@ -38,9 +38,12 @@ public class SparqlStoreLease<T> extends AbstractSparqlStore<T> {
+     }
+ 
+ 
+-    /** Expose entity IRI computation for lease manager usage */
++    /**
++     * Subject that carries the lease fields: the meta-subject written by internalUpsertLease (D52),
++     * so that leases taken by id land on the same node as those taken by state.
++     */
+     public String entityIri(String entityId) {
+-        return ensureIsIRI(entityId);
++        return QueryBuilder.metaSubject(namedGraphIri, ensureIsIRI(entityId));
+     }
+ 
+     public void internalUpsertLease(String entityId, String json, int state, long stateTimestamp, String participantContextId) {
+diff --git a/src/main/java/org/eclipse/edc/extension/common/store/QueryBuilder.java b/src/main/java/org/eclipse/edc/extension/common/store/QueryBuilder.java
+index aebc7d3..3b311b7 100644
+--- a/src/main/java/org/eclipse/edc/extension/common/store/QueryBuilder.java
++++ b/src/main/java/org/eclipse/edc/extension/common/store/QueryBuilder.java
+@@ -26,11 +26,20 @@ public class QueryBuilder {
+         return this.storeEntity;
+     }
+ 
++    /**
++     * Meta-subject of an entity: the control node that holds the JSON serialization and links,
++     * through edc:unfoldedArtefact, to the entity's own subject. Every read, existence check,
++     * delete and write uses GRAPH <namedGraphIri> { <metaSubject> ... }.
++     */
++    public static String metaSubject(String namedGraphIri, String subjectIri) {
++        return namedGraphIri + ":" + subjectIri;
++    }
++
+     public static String findByIdQuery(String graphIri, String subject) {
+         StringBuilder query = new StringBuilder();
+         query.append("PREFIX edc: <").append(EDC_NS).append(">");
+         query.append( "SELECT ?json WHERE {\n GRAPH <").append(graphIri).append("> {");
+-        query.append(" <").append(subject).append("> edc:json11Serialization ?json . ");
++        query.append(" <").append(metaSubject(graphIri, subject)).append("> edc:json11Serialization ?json . ");
+         query.append(" } } LIMIT 1 ");
+         return query.toString();
+     }
+@@ -40,8 +49,9 @@ public class QueryBuilder {
+         StringBuilder query = new StringBuilder();
+         query.append("PREFIX edc: <").append(EDC_NS).append(">");
+         query.append(" WITH <").append(graphIri).append("> ");
+-        query.append(" DELETE { <").append(subject).append("> ?p ?o . } ");
+-        query.append(" WHERE  { <").append(subject).append("> ?p ?o . } ");
++        String meta = metaSubject(graphIri, subject);
++        query.append(" DELETE { <").append(meta).append("> ?p ?o . } ");
++        query.append(" WHERE  { <").append(meta).append("> ?p ?o . } ");
+         return query.toString();
+     }
+ 
+@@ -62,7 +72,7 @@ public class QueryBuilder {
+ 
+     public String buildUpdateQuery(String namedGraphIri, String subjectIri, String jsonEscaped) {
+         StringBuilder queryUpdate = new StringBuilder();
+-        String metaPolicyIri = namedGraphIri+":"+subjectIri;
++        String metaPolicyIri = metaSubject(namedGraphIri, subjectIri);
+ 
+         queryUpdate.append("PREFIX edc: <").append(EDC_NS).append(">\n");
+         queryUpdate.append("PREFIX rdf: <").append(RDF.uri).append(">\n");
+@@ -73,20 +83,20 @@ public class QueryBuilder {
+         queryUpdate.append("\tedc:unfoldedArtefact  <").append(subjectIri).append("> ;\n");
+         queryUpdate.append("\tedc:json11Serialization \"").append(jsonEscaped).append("\" .\n");
+ 
+-        queryUpdate.append("}  WHERE {  OPTIONAL { <").append(subjectIri).append("> ?p ?o . }  }");
++        queryUpdate.append("}  WHERE {  OPTIONAL { <").append(metaPolicyIri).append("> ?p ?o . }  }");
+ 
+         return queryUpdate.toString();
+     }
+ 
+     public String findById(String namedGraphIri, String entitySubject) {
+         StringBuilder query = new StringBuilder();
+-        String metaPolicyIri = namedGraphIri+":"+entitySubject;
++        String metaPolicyIri = metaSubject(namedGraphIri, entitySubject);
+ 
+         query.append("PREFIX edc: <").append(EDC_NS).append(">\n");
+         query.append("PREFIX rdf: <").append(RDF.uri).append(">\n");
+         query.append("SELECT ?json WHERE {\n");
+-        query.append("  GRAPH <").append(metaPolicyIri).append("> {\n" );
+-        query.append("    <").append(entitySubject).append("> ").append(VOCABULAY_SEDC_JSON11SERILIZATION_PROPERTY).append(" ?json .\n");
++        query.append("  GRAPH <").append(namedGraphIri).append("> {\n" );
++        query.append("    <").append(metaPolicyIri).append("> ").append(VOCABULAY_SEDC_JSON11SERILIZATION_PROPERTY).append(" ?json .\n");
+         query.append("  }\n");
+         query.append("} LIMIT 1");
+ 
+@@ -95,7 +105,7 @@ public class QueryBuilder {
+ 
+     public String findByIdASK(String namedGraphIri, String entitySubject) {
+         StringBuilder query = new StringBuilder();
+-        String metaPolicyIri = namedGraphIri+":"+entitySubject;
++        String metaPolicyIri = metaSubject(namedGraphIri, entitySubject);
+ 
+         query.append("PREFIX edc: <").append(EDC_NS).append(">\n");
+         query.append("PREFIX rdf: <").append(RDF.uri).append(">\n");
+-- 
+2.43.0
+

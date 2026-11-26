@@ -15,3 +15,5 @@ runtime/.gradle/
 runtime/**/build/
 results/*/*/jtl/
 results/*/*/logs/
+# Triplestore extension sources, fetched at a pinned commit by runtime/triplestore/fetch_extension.sh
+runtime/launchers/triplestore/src/

@@ -1,0 +1,30 @@
+diff --git a/src/main/java/org/eclipse/edc/extension/common/store/AbstractSparqlStore.java b/src/main/java/org/eclipse/edc/extension/common/store/AbstractSparqlStore.java
+index 3c86f22..fd9d88c 100644
+--- a/src/main/java/org/eclipse/edc/extension/common/store/AbstractSparqlStore.java
++++ b/src/main/java/org/eclipse/edc/extension/common/store/AbstractSparqlStore.java
+@@ -39,6 +39,25 @@ public abstract class AbstractSparqlStore<T> {
+         return baseNsIri;
+    }
+ 
++    /**
++     * Escapes a value so it can be placed inside a SPARQL string literal.
++     * Callers add the surrounding quotes themselves (see QueryBuilderLease#updateEntityLease).
++     */
++    protected String sparqlString(String value) {
++        if (value == null) {
++            return "";
++        }
++        return escapeStringForQuery(value);
++    }
++
++    /**
++     * Returns the IRI used as subject for an entity id: the id itself if it is already a URL,
++     * otherwise the base namespace followed by the id.
++     */
++    protected String ensureIsIRI(String entityId) {
++        return isValidURI(entityId);
++    }
++
+ 
+     /** Methods: From <T> to JsonLD1.1 **/
+ 

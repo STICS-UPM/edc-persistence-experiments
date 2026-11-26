@@ -1,12 +1,26 @@
-# The two systems under test, one at a time (profiles):
-#   docker compose --profile memory up -d --build      # baseline: in-memory stores
-#   docker compose --profile postgres up -d --build    # EDC SQL stores on PostgreSQL
-# Both expose the management API on localhost:29193/management (BENCH_MGMT_PORT). Only one profile may run
+# The three systems under test, one at a time (profiles):
+#   docker compose --profile memory up -d --build       # baseline: in-memory stores
+#   docker compose --profile postgres up -d --build     # EDC SQL stores on PostgreSQL
+#   runtime/triplestore/fetch_extension.sh              # once, before building the next one
+#   docker compose --profile triplestore up -d --build  # SPARQL stores on Jena Fuseki 6.2.0
+# All expose the management API on localhost:29193/management (BENCH_MGMT_PORT). Only one profile may run
 # at a time: they share the port so the benchmark target doesn't change between systems.
 #
-# Resources are capped identically for the connector in both variants. In the Postgres
-# variant the database is an additional container with its own cap; that cost is part of
-# the system under test.
+# Resources are capped identically for the connector in every variant. In the Postgres and
+# triplestore variants the database is an additional container with the same cap; that cost
+# is part of the system under test.
+#
+# Negotiations, agreements and transfers need a second connector, the provider. Add one of
+# the provider profiles to the system under test (the connector under test is the consumer):
+#   docker compose --profile postgres --profile provider-memory up -d --build
+#   docker compose --profile postgres --profile provider-postgres up -d --build
+#   docker compose --profile triplestore --profile provider-triplestore up -d --build
+# The provider's management API is on localhost:39193/management (BENCH_PROVIDER_MGMT_PORT).
+# Inside the compose network the connectors are "edc-consumer" and "edc-provider"; the
+# provider's DSP address is http://edc-provider:19194/protocol/2025-1. Which store the provider
+# uses is still open (plan question Q27). There is no data plane: transfers cannot start (Q29).
+# Environment variables override connector.properties (EDC ConfigurationLoader: file, then
+# environment, then system properties).
 
 x-connector: &connector
   build:
@@ -25,6 +39,54 @@ x-connector: &connector
     timeout: 2s
     retries: 60
 
+# Identity of the connector under test when it acts as consumer. The participant id and the
+# DSP callback address don't touch the stores; the callback must be reachable from the
+# provider's container (EDC appends the DSP version path, e.g. /2025-1).
+x-consumer-env: &consumer-env
+  JAVA_OPTS: "-Xms1g -Xmx1g"
+  EDC_PARTICIPANT_ID: "bench-consumer"
+  EDC_DSP_CALLBACK_ADDRESS: "http://edc-consumer:19194/protocol"
+
+x-provider: &provider
+  build:
+    context: .
+  ports:
+    - "127.0.0.1:${BENCH_PROVIDER_MGMT_PORT:-39193}:19193"
+  cpus: 2
+  mem_limit: 2g
+  networks:
+    default:
+      aliases: ["edc-provider"]
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:19191/api/check/readiness"]
+    interval: 2s
+    timeout: 2s
+    retries: 60
+
+x-provider-env: &provider-env
+  JAVA_OPTS: "-Xms1g -Xmx1g"
+  EDC_PARTICIPANT_ID: "bench-provider"
+  EDC_DSP_CALLBACK_ADDRESS: "http://edc-provider:19194/protocol"
+
+# Triplestore variant: the SPARQL stores talk to a Fuseki container over HTTP. The contract
+# definition store reads its graph from a key whose default is the key's own text and reuses
+# the assets' base-IRI key (SparqlContractDefinitionStoreExtension.java:24-27), so its graph is
+# set here; the assets' base IRI is left at its default so both keep their own defaults.
+x-fuseki: &fuseki
+  build:
+    context: ./fuseki
+  image: edc-bench:fuseki-6.2.0
+  environment:
+    # Same heap as the connector.
+    JVM_ARGS: "-Xmx1g"
+  cpus: 2
+  mem_limit: 2g
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3030/$$/ping"]
+    interval: 2s
+    timeout: 2s
+    retries: 60
+
 services:
   edc-memory:
     <<: *connector
@@ -34,6 +96,11 @@ services:
       args:
         VARIANT: memory
     image: edc-bench:memory
+    environment:
+      <<: *consumer-env
+    networks:
+      default:
+        aliases: ["edc-consumer"]
 
   edc-postgres:
     <<: *connector
@@ -44,12 +111,15 @@ services:
         VARIANT: postgres
     image: edc-bench:postgres
     environment:
-      JAVA_OPTS: "-Xms1g -Xmx1g"
+      <<: *consumer-env
       EDC_DATASOURCE_DEFAULT_URL: "jdbc:postgresql://postgres:5432/edc"
       EDC_DATASOURCE_DEFAULT_USER: "edc"
       EDC_DATASOURCE_DEFAULT_PASSWORD: "edc"
       # EDC creates its own tables at start-up (the schemas shipped in the jar).
       EDC_SQL_SCHEMA_AUTOCREATE: "true"
+    networks:
+      default:
+        aliases: ["edc-consumer"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -70,3 +140,93 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+  edc-triplestore:
+    <<: *connector
+    profiles: ["triplestore"]
+    build:
+      context: .
+      args:
+        VARIANT: triplestore
+    image: edc-bench:triplestore
+    environment:
+      <<: *consumer-env
+      EDC_TRIPLESTORE_SPARQL_QUERY_ENDPOINT: "http://fuseki:3030/edc/query"
+      EDC_TRIPLESTORE_SPARQL_UPDATE_ENDPOINT: "http://fuseki:3030/edc/update"
+      EDC_TRIPLESTORE_CONTRACTDEFINITIONS_INDEX_GRAPH_IRI: "urn:edc:graph:contractdefinitions"
+    networks:
+      default:
+        aliases: ["edc-consumer"]
+    depends_on:
+      fuseki:
+        condition: service_healthy
+
+  fuseki:
+    <<: *fuseki
+    profiles: ["triplestore"]
+
+  # ---- provider: the counterpart for negotiations and transfers -------------------------
+  edc-provider-memory:
+    <<: *provider
+    profiles: ["provider-memory"]
+    build:
+      context: .
+      args:
+        VARIANT: memory
+    image: edc-bench:memory
+    environment:
+      <<: *provider-env
+
+  edc-provider-postgres:
+    <<: *provider
+    profiles: ["provider-postgres"]
+    build:
+      context: .
+      args:
+        VARIANT: postgres
+    image: edc-bench:postgres
+    environment:
+      <<: *provider-env
+      EDC_DATASOURCE_DEFAULT_URL: "jdbc:postgresql://postgres-provider:5432/edc"
+      EDC_DATASOURCE_DEFAULT_USER: "edc"
+      EDC_DATASOURCE_DEFAULT_PASSWORD: "edc"
+      EDC_SQL_SCHEMA_AUTOCREATE: "true"
+    depends_on:
+      postgres-provider:
+        condition: service_healthy
+
+  postgres-provider:
+    profiles: ["provider-postgres"]
+    image: postgres:16.10@sha256:21f6013073bc6b92830a2129570e2f5ec42a6c734b5a985a41e83aa58f54c3c1
+    environment:
+      POSTGRES_DB: edc
+      POSTGRES_USER: edc
+      POSTGRES_PASSWORD: edc
+    cpus: 2
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U edc -d edc"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  edc-provider-triplestore:
+    <<: *provider
+    profiles: ["provider-triplestore"]
+    build:
+      context: .
+      args:
+        VARIANT: triplestore
+    image: edc-bench:triplestore
+    environment:
+      <<: *provider-env
+      EDC_TRIPLESTORE_SPARQL_QUERY_ENDPOINT: "http://fuseki-provider:3030/edc/query"
+      EDC_TRIPLESTORE_SPARQL_UPDATE_ENDPOINT: "http://fuseki-provider:3030/edc/update"
+      EDC_TRIPLESTORE_CONTRACTDEFINITIONS_INDEX_GRAPH_IRI: "urn:edc:graph:contractdefinitions"
+    depends_on:
+      fuseki-provider:
+        condition: service_healthy
+
+  fuseki-provider:
+    <<: *fuseki
+    profiles: ["provider-triplestore"]

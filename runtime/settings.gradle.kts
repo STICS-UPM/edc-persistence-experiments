@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 
 include(":launchers:memory")
 include(":launchers:postgres")
+include(":launchers:triplestore")

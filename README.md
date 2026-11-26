@@ -66,7 +66,9 @@ trivial local data endpoint.
 ```
 REPRODUCING.md                  step-by-step guide to run every experiment locally
 results/                        published results (summaries + compressed raw JMeter data)
-runtime/                        vanilla EDC 0.15.1 control plane: Gradle build, Dockerfile, docker-compose (memory / postgres)
+runtime/                        vanilla EDC 0.15.1 control plane: Gradle build, Dockerfile, docker-compose (memory / postgres / triplestore, plus a provider connector for negotiations and transfers)
+runtime/triplestore/            fetches the triplestore extension at a pinned commit and applies the two compile patches
+runtime/fuseki/                 Apache Jena Fuseki 6.2.0 image (release tarball, SHA-512 checked)
 dataset/fetch_sk_catalog.py     freezes a snapshot of the Slovak national catalogue (SPARQL, needs network)
 dataset/sources/sk-catalog/     the committed snapshot the calibration is derived from
 dataset/calibrate.py            derives calibration.json (size distribution and shape of real assets) from the snapshot
@@ -78,6 +80,10 @@ scripts/install_jmeter.sh       downloads the pinned JMeter 5.6.3 and verifies i
 scripts/run_matrix.sh           runs the factor matrix of one operation against one target and stores the results
 scripts/run_comparison.sh       runs the same matrix against each local variant, each on a fresh stack
 analysis/summarize.py           summarizes the JTL files into summary.csv
+bench/                          shared code: payload generator for the six entity types, Management API client
+scripts/functional_check.py     functional entry check of a back-end (docs/background_and_functional_check.md)
+scripts/load_background.py      loads a background population of one entity type
+tests/                          tests of the payloads and both tools against a fake Management API
 analysis/compare.py             compares systems against the baseline (comparison.csv)
 analysis/plot_results.py        draws the figures of a results folder (needs matplotlib)
 env/*.properties.example        targets: edc-memory, edc-postgres (API key), inesdata (Keycloak, no password)

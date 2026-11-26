@@ -1,11 +1,24 @@
 [versions]
 # The measured runtime: vanilla Eclipse EDC, no extensions of our own.
 edc = "0.15.1"
+# SPARQL client used by the triplestore extension (its build.gradle.kts, commit 4588585).
+sparql-streamline = "1.1.9"
+# Tests of the triplestore variant only (runtime/triplestore/tests); not in any connector jar.
+junit = "5.11.4"
+# Same Jena as sparql-streamline 1.1.9 brings (jena-arq 4.7.0); TDB2 is the engine Fuseki uses.
+jena = "4.7.0"
 
 [libraries]
 edc-bom-controlplane-base = { module = "org.eclipse.edc:controlplane-base-bom", version.ref = "edc" }
 edc-bom-controlplane-sql = { module = "org.eclipse.edc:controlplane-feature-sql-bom", version.ref = "edc" }
 edc-iam-mock = { module = "org.eclipse.edc:iam-mock", version.ref = "edc" }
+# JacksonTypeManager, the TypeManager the connector uses at runtime; test classpath only.
+edc-json-lib = { module = "org.eclipse.edc:json-lib", version.ref = "edc" }
+jena-tdb2 = { module = "org.apache.jena:jena-tdb2", version.ref = "jena" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+sparql-streamline = { module = "io.github.andreacimminoarriaga:sparql-streamline", version.ref = "sparql-streamline" }
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version = "9.3.1" }
