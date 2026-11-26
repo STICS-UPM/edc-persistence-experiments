@@ -6,9 +6,10 @@
 #
 #   runtime/triplestore/fetch_extension.sh            # then: docker compose --profile triplestore ...
 #
-# Pinned commit: 65188d4 on branch fixes-2026-11-26 of STICS-UPM/triplestore-extension-connector.
-# It already contains what patches 0001 and 0002 did (0bc31a9, meeting of 2026-11-25) and the
-# meta-subject layout of plan decision D52 (65188d4); those patches are kept in superseded/.
+# Pinned commit: ed35d4f on branch fixes-2026-11-26 of STICS-UPM/triplestore-extension-connector.
+# It already contains what patches 0001 and 0002 did (0bc31a9, meeting of 2026-11-25), the
+# meta-subject layout of plan decision D52 (65188d4) and the Jackson results parser that fixes
+# FN-16 (ed35d4f); those patches are kept in superseded/.
 # The functional defects still open (FN-2, FN-8 ... FN-13) are NOT patched: the variant
 # reproduces the extension as it is in the branch, so the functional check shows its state.
 #
@@ -20,7 +21,7 @@ set -euo pipefail
 shopt -s nullglob
 
 REPO="${TRIPLESTORE_REPO:-https://github.com/STICS-UPM/triplestore-extension-connector.git}"
-COMMIT="${TRIPLESTORE_COMMIT:-65188d4030e2650391aef6db55548d58f48eb161}"
+COMMIT="${TRIPLESTORE_COMMIT:-ed35d4f2c95f798f2aff638e40d9a67aba839fcc}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TARGET="$HERE/../launchers/triplestore/src/main"
 TESTS="$HERE/../launchers/triplestore/src/test"

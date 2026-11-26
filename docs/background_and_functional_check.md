@@ -51,14 +51,14 @@ docker compose -f runtime/docker-compose.yml --profile triplestore up -d --build
 
 | Part | What | Where |
 |---|---|---|
-| Extension sources | Commit `65188d4` of branch `fixes-2026-11-26` (meeting fixes `0bc31a9` and the meta-subject layout of D52), downloaded by the script, not versioned here | `runtime/launchers/triplestore/src/` (git-ignored) |
-| Patches | None applied. Patches 0001 (D48 helpers), 0002 (FN-14) and 0003 (D52) are now in the branch and kept for the record | `runtime/triplestore/superseded/` |
+| Extension sources | Commit `ed35d4f` of branch `fixes-2026-11-26` (meeting fixes `0bc31a9`, the meta-subject layout of D52 `65188d4`, the FN-16 results parser `ed35d4f`), downloaded by the script, not versioned here | `runtime/launchers/triplestore/src/` (git-ignored) |
+| Patches | None applied. Patches 0001 (D48 helpers), 0002 (FN-14), 0003 (D52) and 0004 (FN-16) are now in the branch and kept for the record | `runtime/triplestore/superseded/` |
 | N1 tests | The stores on an in-memory TDB2 dataset; see below | `runtime/triplestore/tests/` |
 | Stores used | asset, policy definition, contract definition, contract negotiation (and agreements), transfer process, EDR index and cache, data plane instance: the counterparts of EDC's SQL BOM | `runtime/triplestore/fetch_extension.sh` |
 | Left out | participant context and identity stores (not in the SQL BOM), ODRE data plane interceptor, sample vault seeder | same |
 | Fuseki | Apache release tarball checked against its SHA-512, Java 21, one TDB2 dataset `edc` with `/edc/query` and `/edc/update`, no volume, 1 GiB heap, 2 CPUs, 2 GiB | `runtime/fuseki/Dockerfile` |
 
-The defects still open (FN-2, FN-8 to FN-13, FN-16) are not patched, so the functional check
+The defects still open (FN-2, FN-8 to FN-13) are not patched, so the functional check
 shows the state of the extension as it is in the branch. The contract definition store's graph is set in the compose file,
 because its default is the text of the configuration key (`SparqlContractDefinitionStoreExtension.java:24-27`).
 The policy monitor and JTI validation stores have no SPARQL counterpart and stay in memory,
@@ -168,11 +168,11 @@ calls as sparql-streamline, so no connector or Fuseki is needed:
 
 ```bash
 runtime/triplestore/fetch_extension.sh                      # copies the tests next to the sources
-(cd runtime && ./gradlew :launchers:triplestore:test)                 # T1-T7, the D52 layout: must pass
-(cd runtime && ./gradlew :launchers:triplestore:test -PknownDefects)  # T8-T9, open defects: fail until fixed
+(cd runtime && ./gradlew :launchers:triplestore:test)                 # T1-T7 (D52) and T9a-T9e (FN-16): must pass
+(cd runtime && ./gradlew :launchers:triplestore:test -PknownDefects)  # T8a-T8c, open defects: fail until fixed
 ```
 
-`KnownDefectTest` describes open defects (FN-9, FN-11, FN-16) as the correct behaviour, so each
+`ResultsParsingTest` (T9a-T9e) guards the FN-16 fix and runs with the default set. `KnownDefectTest` describes open defects (FN-9, FN-11) as the correct behaviour, so each
 test fails while its defect is there.
 
 The tests check the payload sizes and run both tools against `tests/fake_edc.py`, a small

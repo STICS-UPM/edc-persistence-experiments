@@ -32,8 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * N1 of the test plan for branch fixes-2026-11-26: the meta-subject layout of plan decision D52,
  * on an in-memory TDB2 dataset. Writes and existence checks go through the extension's store
  * classes; reads and deletes are checked by running the queries the store builds (QueryBuilder),
- * because the store's own findById cannot parse Jena's JSON results (FN-16, KnownDefectTest) and
- * deleteById reads the entity first. Free text has no quotes or line breaks (FN-11).
+ * so that they do not depend on the results parser (FN-16, fixed in ed35d4f; see
+ * ResultsParsingTest). Free text has no quotes or line breaks (FN-11).
  */
 class MetaSubjectTest {
 
