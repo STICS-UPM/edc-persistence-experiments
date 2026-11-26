@@ -1,0 +1,92 @@
+From ed35d4f2c95f798f2aff638e40d9a67aba839fcc Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Luc=C3=ADa=20Mart=C3=ADn=20N=C3=BA=C3=B1ez?=
+ <lucia.martin.nunez@upm.es>
+Date: Thu, 26 Nov 2026 17:04:20 +0000
+Subject: [PATCH] Read SPARQL JSON results with Jackson (FN-16)
+
+---
+ .../common/sparql/SparqlResultsJson.java      | 54 +++++++++----------
+ 1 file changed, 25 insertions(+), 29 deletions(-)
+
+diff --git a/src/main/java/org/eclipse/edc/extension/common/sparql/SparqlResultsJson.java b/src/main/java/org/eclipse/edc/extension/common/sparql/SparqlResultsJson.java
+index 6141e25..5e675bb 100644
+--- a/src/main/java/org/eclipse/edc/extension/common/sparql/SparqlResultsJson.java
++++ b/src/main/java/org/eclipse/edc/extension/common/sparql/SparqlResultsJson.java
+@@ -1,49 +1,45 @@
+ package org.eclipse.edc.extension.common.sparql;
+ 
++import com.fasterxml.jackson.core.JsonProcessingException;
++import com.fasterxml.jackson.databind.JsonNode;
++import com.fasterxml.jackson.databind.ObjectMapper;
++
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+ /**
+- * Minimal helper for SPARQL JSON results.
++ * Reads SPARQL 1.1 Query Results JSON (https://www.w3.org/TR/sparql11-results-json/) with Jackson.
+  *
+- * Replace with proper JSON parsing if you prefer (e.g., Jackson).
++ * The values come back unescaped (quotes, backslashes, line breaks), whatever the spacing of the
++ * JSON. The previous text search looked for "value":" without a space, while Jena writes
++ * "value": " (FN-16), and it cut each value at its first escaped quote.
+  */
+ public class SparqlResultsJson {
+ 
++    private static final ObjectMapper MAPPER = new ObjectMapper();
++
+     public static String firstBindingValue(String sparqlJson, String varName) {
+         var all = allBindingValues(sparqlJson, varName);
+         return all.isEmpty() ? null : all.get(0);
+     }
+ 
++    /** The value of {@code varName} in every row of results.bindings; rows without it are skipped. */
+     public static List<String> allBindingValues(String sparqlJson, String varName) {
+         var out = new ArrayList<String>();
+-        if (sparqlJson == null) return out;
+-
+-        // Find occurrences of: "<varName>":{"type":"...","value":"..."}
+-        var needle = "\"" + varName + "\":";
+-        int i = 0;
+-        while (true) {
+-            i = sparqlJson.indexOf(needle, i);
+-            if (i < 0) break;
+-
+-            var valueKey = "\"value\":\"";
+-            var v = sparqlJson.indexOf(valueKey, i);
+-            if (v < 0) { i += needle.length(); continue; }
+-
+-            var start = v + valueKey.length();
+-            var end = sparqlJson.indexOf("\"", start);
+-            if (end < 0) break;
+-
+-            var raw = sparqlJson.substring(start, end);
+-
+-            // Minimal unescape
+-            out.add(raw.replace("\\\"", "\"")
+-                       .replace("\\n", "\n")
+-                       .replace("\\r", "\r")
+-                       .replace("\\t", "\t")
+-                       .replace("\\\\", "\\"));
+-
+-            i = end + 1;
++        if (sparqlJson == null || sparqlJson.isBlank()) {
++            return out;
++        }
++        JsonNode root;
++        try {
++            root = MAPPER.readTree(sparqlJson);
++        } catch (JsonProcessingException e) {
++            throw new IllegalArgumentException("Not a SPARQL JSON results document", e);
++        }
++        for (JsonNode binding : root.path("results").path("bindings")) {
++            JsonNode value = binding.path(varName).path("value");
++            if (value.isValueNode()) {
++                out.add(value.asText());
++            }
+         }
+         return out;
+     }
+-- 
+2.43.0
+
