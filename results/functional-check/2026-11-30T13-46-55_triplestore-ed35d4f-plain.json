@@ -1,0 +1,253 @@
+{
+  "label": "triplestore-ed35d4f-plain",
+  "started_utc": "2026-11-30T13:46:55+00:00",
+  "mgmt": "http://127.0.0.1:29193/management",
+  "provider_mgmt": null,
+  "special_text": false,
+  "payload_version": "1.0.0",
+  "passed": 20,
+  "failed": 9,
+  "skipped": 1,
+  "checks": [
+    {
+      "id": "AS-1",
+      "part": "catalogue",
+      "check": "assets: create",
+      "finding": "-",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-2",
+      "part": "catalogue",
+      "check": "assets: duplicate create answers 409",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-3",
+      "part": "catalogue",
+      "check": "assets: read by id",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-4",
+      "part": "catalogue",
+      "check": "assets: text with quotes, line breaks and accents read back unchanged",
+      "finding": "FN-11",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-5",
+      "part": "catalogue",
+      "check": "assets: update, then read shows the new text",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-6",
+      "part": "catalogue",
+      "check": "assets: list with filter id = X returns only X",
+      "finding": "FN-2",
+      "status": "fail",
+      "detail": "returned 2: ['fc1130134655-as-1', 'fc1130134655-as-2']"
+    },
+    {
+      "id": "AS-7",
+      "part": "catalogue",
+      "check": "assets: list sorted by id descending",
+      "finding": "FN-2",
+      "status": "fail",
+      "detail": "returned ['fc1130134655-as-1', 'fc1130134655-as-2']"
+    },
+    {
+      "id": "AS-8",
+      "part": "catalogue",
+      "check": "assets: delete fc1130134655-as-1, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-9",
+      "part": "catalogue",
+      "check": "assets: delete fc1130134655-as-2, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-1",
+      "part": "catalogue",
+      "check": "contractdefinitions: create",
+      "finding": "-",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-2",
+      "part": "catalogue",
+      "check": "contractdefinitions: duplicate create answers 409",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-3",
+      "part": "catalogue",
+      "check": "contractdefinitions: read by id",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-4",
+      "part": "catalogue",
+      "check": "contractdefinitions: text with quotes, line breaks and accents read back unchanged",
+      "finding": "FN-11",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-5",
+      "part": "catalogue",
+      "check": "contractdefinitions: update, then read shows the new text",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-6",
+      "part": "catalogue",
+      "check": "contractdefinitions: list with filter id = X returns only X",
+      "finding": "FN-2",
+      "status": "fail",
+      "detail": "returned 2: ['fc1130134655-cd-1', 'fc1130134655-cd-2']"
+    },
+    {
+      "id": "CD-7",
+      "part": "catalogue",
+      "check": "contractdefinitions: list sorted by id descending",
+      "finding": "FN-2",
+      "status": "fail",
+      "detail": "returned ['fc1130134655-cd-1', 'fc1130134655-cd-2']"
+    },
+    {
+      "id": "CD-8",
+      "part": "catalogue",
+      "check": "contractdefinitions: delete fc1130134655-cd-1, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-9",
+      "part": "catalogue",
+      "check": "contractdefinitions: delete fc1130134655-cd-2, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-1",
+      "part": "catalogue",
+      "check": "policydefinitions: create",
+      "finding": "-",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-2",
+      "part": "catalogue",
+      "check": "policydefinitions: duplicate create answers 409",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-3",
+      "part": "catalogue",
+      "check": "policydefinitions: read by id",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-4",
+      "part": "catalogue",
+      "check": "policydefinitions: text with quotes, line breaks and accents read back unchanged",
+      "finding": "FN-11",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-5",
+      "part": "catalogue",
+      "check": "policydefinitions: update, then read shows the new text",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-6",
+      "part": "catalogue",
+      "check": "policydefinitions: list with filter id = X returns only X",
+      "finding": "FN-2",
+      "status": "fail",
+      "detail": "returned 3: ['fc1130134655-pd-shared', 'fc1130134655-pd-1', 'fc1130134655-pd-2']"
+    },
+    {
+      "id": "PD-7",
+      "part": "catalogue",
+      "check": "policydefinitions: list sorted by id descending",
+      "finding": "FN-2",
+      "status": "fail",
+      "detail": "returned ['fc1130134655-pd-shared', 'fc1130134655-pd-1', 'fc1130134655-pd-2']"
+    },
+    {
+      "id": "PD-8",
+      "part": "catalogue",
+      "check": "policydefinitions: delete fc1130134655-pd-1, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "fail",
+      "detail": "delete HTTP 500: ; read after delete HTTP 404"
+    },
+    {
+      "id": "PD-9",
+      "part": "catalogue",
+      "check": "policydefinitions: delete fc1130134655-pd-2, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "fail",
+      "detail": "delete HTTP 500: ; read after delete HTTP 404"
+    },
+    {
+      "id": "PD-10",
+      "part": "catalogue",
+      "check": "policy used by a contract definition: delete answers 409",
+      "finding": "EDC rule",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-11",
+      "part": "catalogue",
+      "check": "unused policy, while other contract definitions exist: delete succeeds",
+      "finding": "FN-12",
+      "status": "fail",
+      "detail": "HTTP 409: [{\"message\":\"PolicyDefinition fc1130134655-pd-free cannot be deleted as it is referenced by at least one contract definition\",\"type\":\"ObjectConflict\",\"path\":null,\"invalidValue\":null}]"
+    },
+    {
+      "id": "X",
+      "part": "exchange",
+      "check": "negotiation, agreement and transfer checks",
+      "finding": "FN-6..FN-13",
+      "status": "skip",
+      "detail": "no provider given (--provider-mgmt, --provider-dsp)"
+    }
+  ]
+}
