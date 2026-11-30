@@ -198,6 +198,22 @@ def negotiate(args, consumer: Edc, offer: dict):
     return nid, agreement, state
 
 
+def find_by_field(edc: Edc, kind: str, name: str, value: str):
+    """The first entity of ``kind`` whose field ``name`` equals ``value``, found by paging
+    through an unfiltered list (a filter would hide FN-2)."""
+    offset = 0
+    while True:
+        r = edc.query(kind, payloads.query_spec(limit=500, offset=offset))
+        if not r.ok or not isinstance(r.body, list):
+            return None
+        for entity in r.body:
+            if field_of(entity, name) == value:
+                return entity
+        if len(r.body) < 500:
+            return None
+        offset += 500
+
+
 def find_provider_transfer(provider: Edc, consumer_transfer_id: str):
     """The provider's transfer whose correlationId is the consumer's transfer id."""
     offset = 0
@@ -237,8 +253,15 @@ def exchange_part(rep: Report, args, consumer: Edc, provider: Edc, prefix: str, 
     rep.check("X-4", "exchange", "the agreement's negotiation is the right one", "FN-12",
               r.ok and field_of(r.body, "@id") == n1,
               describe(r) if not r.ok else f"returned {field_of(r.body, '@id')}")
-    r = provider.request("GET", f"/v3/contractagreements/{ag1}")
-    rep.check("X-5", "exchange", "provider reads the same agreement", "FN-9", r.ok, describe(r))
+    # The provider stores the agreement under its own id (EDC 0.15.1: the consumer's and the
+    # provider's ids differ, seen 2026-11-30 on the in-memory stores), so it is found by asset.
+    pa = find_by_field(provider, "contractagreements", "assetId", a1)
+    pag1 = field_of(pa, "@id") if pa else None
+    r = provider.request("GET", f"/v3/contractagreements/{pag1}") if pag1 else None
+    rep.check("X-5", "exchange", "provider has an agreement for the asset and reads it by id",
+              "FN-9", r is not None and r.ok and field_of(r.body, "assetId") == a1,
+              "no provider agreement for the asset" if r is None else
+              describe(r) if not r.ok else f"assetId {field_of(r.body, 'assetId')}")
 
     r = consumer.dataset(a2, args.provider_id, args.provider_dsp, args.protocol)
     offer2 = first_offer(r.body, args.provider_id) if r.ok else None
@@ -259,8 +282,8 @@ def exchange_part(rep: Report, args, consumer: Edc, provider: Edc, prefix: str, 
     if ag2:
         rep.check("X-7", "exchange",
                   "with two agreements, the provider's transfer uses the requested one",
-                  "FN-12, FN-13", tp is not None and field_of(tp, "contractId") == ag1
-                  and field_of(tp, "assetId") == a1,
+                  "FN-12, FN-13", tp is not None and pag1 is not None
+                  and field_of(tp, "contractId") == pag1 and field_of(tp, "assetId") == a1,
                   "no provider transfer with this correlationId" if tp is None else
                   f"contractId {field_of(tp, 'contractId')}, assetId {field_of(tp, 'assetId')}")
     if state == "STARTED":

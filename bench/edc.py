@@ -13,12 +13,20 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import payloads
 
 DEFAULT_PROTOCOL = "dataspace-protocol-http:2025-1"
 DEFAULT_DSP_PATH = "/2025-1"
 ODRL_NS = "http://www.w3.org/ns/odrl/2/"
+# The DSP 2025-1 catalogue responses compact ODRL terms ("Offer", "permission", "action": "use")
+# with https://w3id.org/dspace/2025/1/odrl-profile.jsonld, a remote context the Management API
+# does not resolve in a request. A verbatim copy (downloaded 2026-11-30, sha256 65b96c89...) is
+# sent inline with the offer instead, so EDC expands the offer to the same policy as the
+# provider's, as EDC's fixture does by expanding the dataset and compacting the policy again.
+DSPACE_2025_1_CONTEXT = "https://w3id.org/dspace/2025/1/context.jsonld"
+_ODRL_PROFILE = Path(__file__).with_name("contexts") / "dspace-2025-1-odrl-profile.jsonld"
 FINAL_NEGOTIATION_STATES = {"FINALIZED", "TERMINATED"}
 FINAL_TRANSFER_STATES = {"COMPLETED", "TERMINATED", "DEPROVISIONED"}
 
@@ -185,10 +193,15 @@ def first_offer(dataset_body: dict, provider_id: str) -> dict | None:
     if policies is None:
         return None
     offer = dict(policies[0] if isinstance(policies, list) else policies)
-    # Keep the prefixes the response used (e.g. "odrl:permission"), and add assigner and target
-    # with full IRIs so they resolve whatever the context is.
-    offer["@context"] = dataset_body.get("@context") or {
-        "@vocab": payloads.EDC_NS, "odrl": ODRL_NS}
+    context = dataset_body.get("@context")
+    contexts = context if isinstance(context, list) else [context]
+    if DSPACE_2025_1_CONTEXT in contexts:
+        # Terms compacted with the DSP 2025-1 ODRL profile: send that context inline.
+        offer["@context"] = json.loads(_ODRL_PROFILE.read_text(encoding="utf-8"))["@context"]
+    else:
+        # Keep the prefixes the response used (e.g. "odrl:permission").
+        offer["@context"] = context or {"@vocab": payloads.EDC_NS, "odrl": ODRL_NS}
+    # Assigner and target with full IRIs, so they resolve whatever the context is.
     offer[ODRL_NS + "assigner"] = {"@id": provider_id}
     offer[ODRL_NS + "target"] = {"@id": dataset_body.get("@id")}
     return offer
