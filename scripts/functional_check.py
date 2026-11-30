@@ -82,11 +82,12 @@ def text_field(kind: str, body: dict) -> str:
     return body["privateProperties"]["description"]
 
 
-def with_new_text(kind: str, body: dict, label: str) -> dict:
-    """Same entity, same size class, different text (for the update check)."""
+def with_new_text(kind: str, body: dict, label: str, special: bool) -> dict:
+    """Same entity, same size class, different text (for the update check), with or without
+    special characters like the original payload."""
     new = json.loads(json.dumps(body))
     old = text_field(kind, new)
-    fresh = payloads.text_of_bytes(payloads._json_len(old), "update", label)
+    fresh = payloads.text_of_bytes(payloads._json_len(old), "update", label, special=special)
     if kind == "assets":
         new["properties"]["description"] = fresh
     else:
@@ -94,7 +95,7 @@ def with_new_text(kind: str, body: dict, label: str) -> dict:
     return new
 
 
-def check_entity(rep: Report, edc: Edc, kind: str, make, prefix: str) -> None:
+def check_entity(rep: Report, edc: Edc, kind: str, make, prefix: str, special: bool) -> None:
     """The CRUD and query checks for one catalogue entity type. ``make(id)`` builds a payload."""
     tag = {"assets": "AS", "policydefinitions": "PD", "contractdefinitions": "CD"}[kind]
     e1, e2 = f"{prefix}-{tag.lower()}-1", f"{prefix}-{tag.lower()}-2"
@@ -112,7 +113,7 @@ def check_entity(rep: Report, edc: Edc, kind: str, make, prefix: str) -> None:
               f"{kind}: text with quotes, line breaks and accents read back unchanged",
               "FN-11", r.ok and contains_text(r.body, text_field(kind, b1)),
               describe(r) if not r.ok else "text differs from what was sent")
-    upd = with_new_text(kind, b1, e1)
+    upd = with_new_text(kind, b1, e1, special)
     r = edc.update(kind, upd)
     ok = r.ok
     r2 = edc.get(kind, e1)
@@ -140,14 +141,14 @@ def check_entity(rep: Report, edc: Edc, kind: str, make, prefix: str) -> None:
 
 def catalogue_part(rep: Report, edc: Edc, prefix: str, special: bool) -> None:
     check_entity(rep, edc, "assets",
-                 lambda i: payloads.asset(i, S2, special=special), prefix)
+                 lambda i: payloads.asset(i, S2, special=special), prefix, special)
     shared = f"{prefix}-pd-shared"
     edc.create("policydefinitions", payloads.policy_definition(shared, S2, special=special))
     check_entity(rep, edc, "contractdefinitions",
                  lambda i: payloads.contract_definition(i, S2, shared, shared, None,
-                                                        special=special), prefix)
+                                                        special=special), prefix, special)
     check_entity(rep, edc, "policydefinitions",
-                 lambda i: payloads.policy_definition(i, S2, special=special), prefix)
+                 lambda i: payloads.policy_definition(i, S2, special=special), prefix, special)
     # Delete rules between policies and contract definitions (FN-12d).
     cd = f"{prefix}-cd-keep"
     r = edc.create("contractdefinitions",
