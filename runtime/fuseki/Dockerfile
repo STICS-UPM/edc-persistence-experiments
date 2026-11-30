@@ -12,6 +12,9 @@ RUN curl -fsSLo fuseki.tar.gz \
  && echo "${FUSEKI_SHA512}  fuseki.tar.gz" | sha512sum -c - \
  && tar xzf fuseki.tar.gz && rm fuseki.tar.gz \
  && mv "apache-jena-fuseki-${FUSEKI_VERSION}" fuseki
+# Fuseki 6 does not create the TDB2 directory given with --loc; it stops with
+# "Directory does not exist: /data/edc" (seen 2026-11-30, test plan N0.4).
+RUN mkdir -p /data/edc
 WORKDIR /opt/fuseki
 EXPOSE 3030
 # One TDB2 dataset "edc" with query and update endpoints. No volume: every `up` starts from
