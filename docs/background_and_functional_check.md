@@ -51,14 +51,14 @@ docker compose -f runtime/docker-compose.yml --profile triplestore up -d --build
 
 | Part | What | Where |
 |---|---|---|
-| Extension sources | Commit `4f68836` of branch `fixes-2026-11-26` (meeting fixes `0bc31a9`, the meta-subject layout of D52 `65188d4`, the FN-16 results parser `ed35d4f`, absolute IRIs as ids for FN-10a `5d70751`, the data plane instance clock for FN-17 `ec6dc55`, the SPARQL literal escaping for FN-11 `4f68836`), downloaded by the script, not versioned here | `runtime/launchers/triplestore/src/` (git-ignored) |
+| Extension sources | Commit `b83184d` of branch `fixes-2026-11-26` (meeting fixes `0bc31a9`, the meta-subject layout of D52 `65188d4`, the FN-16 results parser `ed35d4f`, absolute IRIs as ids for FN-10a `5d70751`, the data plane instance clock for FN-17 `ec6dc55`, the SPARQL literal escaping for FN-11 `4f68836`, the lease stores' JSON escaping for FN-9 `b83184d`), downloaded by the script, not versioned here | `runtime/launchers/triplestore/src/` (git-ignored) |
 | Patches | None applied. Patches 0001 (D48 helpers), 0002 (FN-14), 0003 (D52) and 0004 (FN-16) are now in the branch and kept for the record | `runtime/triplestore/superseded/` |
 | N1 tests | The stores on an in-memory TDB2 dataset; see below | `runtime/triplestore/tests/` |
 | Stores used | asset, policy definition, contract definition, contract negotiation (and agreements), transfer process, EDR index and cache, data plane instance: the counterparts of EDC's SQL BOM | `runtime/triplestore/fetch_extension.sh` |
 | Left out | participant context and identity stores (not in the SQL BOM), ODRE data plane interceptor, sample vault seeder | same |
 | Fuseki | Apache release tarball checked against its SHA-512, Java 21, one TDB2 dataset `edc` with `/edc/query` and `/edc/update`, no volume, 1 GiB heap, 2 CPUs, 2 GiB | `runtime/fuseki/Dockerfile` |
 
-The defects still open (FN-2 to FN-5, FN-8, FN-9, FN-10b-c, FN-12, FN-13) are not patched, so the functional check
+The defects still open (FN-2 to FN-5, FN-8, FN-10b-c, FN-12, FN-13) are not patched, so the functional check
 shows the state of the extension as it is in the branch. The contract definition store's graph is set in the compose file,
 because its default is the text of the configuration key (`SparqlContractDefinitionStoreExtension.java:24-27`).
 The policy monitor and JTI validation stores have no SPARQL counterpart and stay in memory,
@@ -168,12 +168,10 @@ calls as sparql-streamline, so no connector or Fuseki is needed:
 
 ```bash
 runtime/triplestore/fetch_extension.sh                      # copies the tests next to the sources
-(cd runtime && ./gradlew :launchers:triplestore:test)                 # T1-T7 (D52), T8 (FN-11), T9a-T9e (FN-16), T10a-T10b (FN-10a, FN-17): must pass
-(cd runtime && ./gradlew :launchers:triplestore:test -PknownDefects)  # T8c, open defect FN-9: fails until fixed
+(cd runtime && ./gradlew :launchers:triplestore:test)                 # T1-T7 (D52), T8 (FN-11), T9a-T9e (FN-16), T10a-T10b (FN-10a, FN-17), T11a-T11b (FN-9): must pass
 ```
 
-`EscapingTest` (T8, seven texts: plain, quote, line break, tab, backslash, backslash and quote, accents) guards the FN-11 fix, `ResultsParsingTest` (T9a-T9e) the FN-16 fix and `IdAndClockTest` (T10a-T10b) the FN-10a and FN-17 fixes; all run with the default set. `KnownDefectTest` describes the open defect FN-9 as the correct behaviour, so its test
-fails while the defect is there.
+`EscapingTest` (T8, seven texts: plain, quote, line break, tab, backslash, backslash and quote, accents) guards the FN-11 fix, `ResultsParsingTest` (T9a-T9e) the FN-16 fix and `IdAndClockTest` (T10a-T10b) the FN-10a and FN-17 fixes, and `LeaseJsonTest` (T11a-T11b: a lease-store entity, and a negotiation with its agreement through the negotiation store) the FN-9 fix; all run with the default set. No known-defect test is left; `-PknownDefects` stays in the build for the next ones.
 
 The tests check the payload sizes and run both tools against `tests/fake_edc.py`, a small
 in-process stand-in for the catalogue part of the Management API (with a `broken` mode that

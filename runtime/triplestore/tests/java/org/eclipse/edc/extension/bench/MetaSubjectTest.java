@@ -167,7 +167,7 @@ class MetaSubjectTest {
     /** As the stores should call it: JSON escaped with sparqlString (the fix proposed for FN-9). */
     private void saveLeased(String id, int state) {
         var json = typeManager.writeValueAsString(Map.of("id", id, "state", state));
-        leaseStore.internalUpsertLease(id, leaseStore.escapeLiteral(json), state, System.currentTimeMillis(), null);
+        leaseStore.internalUpsertLease(id, json, state, System.currentTimeMillis(), null);
     }
 
     private boolean hasLeaseToken(String subject) {

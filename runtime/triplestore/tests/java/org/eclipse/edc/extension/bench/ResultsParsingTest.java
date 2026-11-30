@@ -61,7 +61,7 @@ class ResultsParsingTest {
         var store = new SparqlStoreLease<Map>(client, typeManager, LEASE_GRAPH, LEASE_BASE, QUIET,
                 StoreEntity.CONTRACT_NEGOTIATION);
         var json = typeManager.writeValueAsString(Map.of("id", "cn-1", "state", 600));
-        store.internalUpsertLease("cn-1", store.escapeLiteral(json), 600, System.currentTimeMillis(), null);
+        store.internalUpsertLease("cn-1", json, 600, System.currentTimeMillis(), null);
         var leased = new SparqlLeaseManager(client, Clock.systemUTC())
                 .acquireByState(LEASE_GRAPH, "600", 10, "bench", Duration.ofSeconds(60));
         assertEquals(1, leased.size(), "leased ids: " + leased);
@@ -86,7 +86,7 @@ class ResultsParsingTest {
         var store = new SparqlStoreLease<Map>(client, typeManager, LEASE_GRAPH, LEASE_BASE, QUIET,
                 StoreEntity.CONTRACT_NEGOTIATION);
         var json = typeManager.writeValueAsString(Map.of("id", "cn-1", "state", 600));
-        store.internalUpsertLease("cn-1", store.escapeLiteral(json), 600, System.currentTimeMillis(), null);
+        store.internalUpsertLease("cn-1", json, 600, System.currentTimeMillis(), null);
         var found = store.findById("cn-1", Map.class);
         assertNotNull(found);
         assertEquals(600, found.get("state"));
