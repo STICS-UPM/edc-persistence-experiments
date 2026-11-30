@@ -6,12 +6,13 @@
 #
 #   runtime/triplestore/fetch_extension.sh            # then: docker compose --profile triplestore ...
 #
-# Pinned commit: ec6dc55 on branch fixes-2026-11-26 of STICS-UPM/triplestore-extension-connector.
+# Pinned commit: 4f68836 on branch fixes-2026-11-26 of STICS-UPM/triplestore-extension-connector.
 # It already contains what patches 0001 and 0002 did (0bc31a9, meeting of 2026-11-25), the
 # meta-subject layout of plan decision D52 (65188d4) and the Jackson results parser that fixes
 # FN-16 (ed35d4f); those patches are kept in superseded/. It also accepts absolute IRIs as ids
-# (FN-10a, 5d70751) and gives data plane instances the runtime clock (FN-17, ec6dc55).
-# The functional defects still open (FN-2, FN-8, FN-9, FN-10b-c, FN-11 ... FN-13) are NOT patched: the variant
+# (FN-10a, 5d70751), gives data plane instances the runtime clock (FN-17, ec6dc55) and escapes
+# SPARQL literals correctly (FN-11, 4f68836).
+# The functional defects still open (FN-2 ... FN-5, FN-8, FN-9, FN-10b-c, FN-12, FN-13) are NOT patched: the variant
 # reproduces the extension as it is in the branch, so the functional check shows its state.
 #
 # Selected store extensions (the SQL BOM's counterparts): asset, policy definition, contract
@@ -22,7 +23,7 @@ set -euo pipefail
 shopt -s nullglob
 
 REPO="${TRIPLESTORE_REPO:-https://github.com/STICS-UPM/triplestore-extension-connector.git}"
-COMMIT="${TRIPLESTORE_COMMIT:-ec6dc55019f353b6f3f9fb5f4d820a6515af2093}"
+COMMIT="${TRIPLESTORE_COMMIT:-4f688360c00a16d09c71b01908aedf93e6c29186}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TARGET="$HERE/../launchers/triplestore/src/main"
 TESTS="$HERE/../launchers/triplestore/src/test"

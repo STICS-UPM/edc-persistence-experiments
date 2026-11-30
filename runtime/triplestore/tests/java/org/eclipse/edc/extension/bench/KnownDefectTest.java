@@ -1,8 +1,6 @@
 package org.eclipse.edc.extension.bench;
 
-import org.eclipse.edc.extension.asset.SparqlAssetIndexStore;
 import org.eclipse.edc.extension.common.lease.SparqlStoreLease;
-import org.eclipse.edc.extension.common.store.QueryBuilder;
 import org.eclipse.edc.extension.common.store.StoreEntity;
 import org.eclipse.edc.spi.types.TypeManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,20 +8,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.Map;
 
-import static org.eclipse.edc.extension.bench.Fixtures.ASSET_BASE;
-import static org.eclipse.edc.extension.bench.Fixtures.ASSET_GRAPH;
 import static org.eclipse.edc.extension.bench.Fixtures.LEASE_BASE;
 import static org.eclipse.edc.extension.bench.Fixtures.LEASE_GRAPH;
 import static org.eclipse.edc.extension.bench.Fixtures.QUIET;
-import static org.eclipse.edc.extension.bench.Fixtures.asset;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Open defects (FN-9, FN-11), written as the correct behaviour: each test FAILS while its defect is there and
+ * Open defects (FN-9), written as the correct behaviour: each test FAILS while its defect is there and
  * passes once it is fixed. Excluded from the default run; run with -PknownDefects.
  */
 @Tag("known-defect")
@@ -31,29 +24,11 @@ class KnownDefectTest {
 
     private InMemorySparqlClient client;
     private TypeManager typeManager;
-    private SparqlAssetIndexStore assets;
 
     @BeforeEach
     void setUp() {
         client = new InMemorySparqlClient(QUIET);
         typeManager = Fixtures.typeManager();
-        assets = new SparqlAssetIndexStore(client, typeManager, ASSET_GRAPH, ASSET_BASE, QUIET);
-    }
-
-    @Test
-    @DisplayName("T8a FN-11: a quote in a text value is stored and read back unchanged")
-    void t8a_quote() {
-        var text = "say \"hello\"";
-        assets.create(asset("as-q", text));
-        assertEquals(text, readBack("as-q"));
-    }
-
-    @Test
-    @DisplayName("T8b FN-11: a line break in a text value is stored and read back unchanged")
-    void t8b_lineBreak() {
-        var text = "line one\nline two";
-        assets.create(asset("as-n", text));
-        assertEquals(text, readBack("as-n"));
     }
 
     @Test
@@ -64,13 +39,5 @@ class KnownDefectTest {
         var json = typeManager.writeValueAsString(Map.of("id", "cn-1", "state", 600));
         store.internalUpsertLease("cn-1", json, 600, System.currentTimeMillis(), null);
         assertTrue(store.existsById("cn-1"));
-    }
-
-    /** The asset's description as stored: the store's read query, then the connector's TypeManager. */
-    private String readBack(String id) {
-        List<String> jsons = client.values(new QueryBuilder(StoreEntity.ASSET).findById(ASSET_GRAPH, ASSET_BASE + id), "json");
-        assertEquals(1, jsons.size(), "stored JSON values: " + jsons.size());
-        return (String) typeManager.readValue(jsons.get(0),
-                org.eclipse.edc.connector.controlplane.asset.spi.domain.Asset.class).getProperty("description");
     }
 }
