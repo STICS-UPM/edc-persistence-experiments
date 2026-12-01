@@ -51,15 +51,16 @@ docker compose -f runtime/docker-compose.yml --profile triplestore up -d --build
 
 | Part | What | Where |
 |---|---|---|
-| Extension sources | Commit `b83184d` of branch `fixes-2026-11-26` (meeting fixes `0bc31a9`, the meta-subject layout of D52 `65188d4`, the FN-16 results parser `ed35d4f`, absolute IRIs as ids for FN-10a `5d70751`, the data plane instance clock for FN-17 `ec6dc55`, the SPARQL literal escaping for FN-11 `4f68836`, the lease stores' JSON escaping for FN-9 `b83184d`), downloaded by the script, not versioned here | `runtime/launchers/triplestore/src/` (git-ignored) |
+| Extension sources | Commit `70eb693` of branch `fixes-2026-11-26` (meeting fixes `0bc31a9`, the meta-subject layout of D52 `65188d4`, the FN-16 results parser `ed35d4f`, absolute IRIs as ids for FN-10a `5d70751`, the data plane instance clock for FN-17 `ec6dc55`, the SPARQL literal escaping for FN-11 `4f68836`, the lease stores' JSON escaping for FN-9 `b83184d`; and, on 2026-12-01, the lease poll for FN-8 `f3bf329`, query filters and asset count for FN-2/FN-3 `46c91d0`, leases by id for FN-10b `b1ea20c`, the transfer fields and correlation index for FN-20/FN-13 `7260d28`, the data address resolver for FN-21 `6831e35`, policy delete for FN-4 `70eb693`), downloaded by the script, not versioned here | `runtime/launchers/triplestore/src/` (git-ignored) |
 | Patches | None applied. Patches 0001 (D48 helpers), 0002 (FN-14), 0003 (D52) and 0004 (FN-16) are now in the branch and kept for the record | `runtime/triplestore/superseded/` |
 | N1 tests | The stores on an in-memory TDB2 dataset; see below | `runtime/triplestore/tests/` |
 | Stores used | asset, policy definition, contract definition, contract negotiation (and agreements), transfer process, EDR index and cache, data plane instance: the counterparts of EDC's SQL BOM | `runtime/triplestore/fetch_extension.sh` |
 | Left out | participant context and identity stores (not in the SQL BOM), ODRE data plane interceptor, sample vault seeder | same |
 | Fuseki | Apache release tarball checked against its SHA-512, Java 21, one TDB2 dataset `edc` with `/edc/query` and `/edc/update`, no volume, 1 GiB heap, 2 CPUs, 2 GiB | `runtime/fuseki/Dockerfile` |
 
-The defects still open (FN-2 to FN-5, FN-8, FN-10b-c, FN-12, FN-13) are not patched, so the functional check
-shows the state of the extension as it is in the branch. The contract definition store's graph is set in the compose file,
+With the fixes of 2026-12-01 the functional check gives the same result on the triplestore as in memory:
+38 passed, 0 failed, 1 skipped (X-8, which needs a data plane in both variants). Still open: FN-5 (error codes),
+FN-10c, FN-18 and FN-19, none on the measured paths. The contract definition store's graph is set in the compose file,
 because its default is the text of the configuration key (`SparqlContractDefinitionStoreExtension.java:24-27`).
 The policy monitor and JTI validation stores have no SPARQL counterpart and stay in memory,
 while the postgres variant puts them in PostgreSQL; neither belongs to the six entities studied.
@@ -168,10 +169,10 @@ calls as sparql-streamline, so no connector or Fuseki is needed:
 
 ```bash
 runtime/triplestore/fetch_extension.sh                      # copies the tests next to the sources
-(cd runtime && ./gradlew :launchers:triplestore:test)                 # T1-T7 (D52), T8 (FN-11), T9a-T9e (FN-16), T10a-T10b (FN-10a, FN-17), T11a-T11b (FN-9): must pass
+(cd runtime && ./gradlew :launchers:triplestore:test)                 # T1-T7 (D52), T8 (FN-11), T9a-T9e (FN-16), T10a-T10b (FN-10a, FN-17), T11a-T11b (FN-9), T12a-T12d (FN-8), T13a-T13f (FN-2, FN-3), T14a-T14e (FN-10b), T15a-T15d (FN-20, FN-13), T16a-T16c (FN-21), T17a-T17b (FN-4): must pass
 ```
 
-`EscapingTest` (T8, seven texts: plain, quote, line break, tab, backslash, backslash and quote, accents) guards the FN-11 fix, `ResultsParsingTest` (T9a-T9e) the FN-16 fix and `IdAndClockTest` (T10a-T10b) the FN-10a and FN-17 fixes, and `LeaseJsonTest` (T11a-T11b: a lease-store entity, and a negotiation with its agreement through the negotiation store) the FN-9 fix; all run with the default set. No known-defect test is left; `-PknownDefects` stays in the build for the next ones.
+`EscapingTest` (T8, seven texts: plain, quote, line break, tab, backslash, backslash and quote, accents) guards the FN-11 fix, `ResultsParsingTest` (T9a-T9e) the FN-16 fix and `IdAndClockTest` (T10a-T10b) the FN-10a and FN-17 fixes, and `LeaseJsonTest` (T11a-T11b: a lease-store entity, and a negotiation with its agreement through the negotiation store) the FN-9 fix. `NextNotLeasedTest` (T12) guards FN-8, `QueryTest` (T13) FN-2 and FN-3, `LeaseByIdTest` (T14) FN-10b, `TransferFieldsTest` (T15) FN-20 and FN-13, `AssetResolverTest` (T16, including the service registration through a stub context) FN-21 and `PolicyDeleteTest` (T17) FN-4; each failed on the commit before its fix (control). All run with the default set. No known-defect test is left; `-PknownDefects` stays in the build for the next ones.
 
 The tests check the payload sizes and run both tools against `tests/fake_edc.py`, a small
 in-process stand-in for the catalogue part of the Management API (with a `broken` mode that

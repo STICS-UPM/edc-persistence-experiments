@@ -1,0 +1,325 @@
+{
+  "label": "triplestore-6831e35-exchange",
+  "started_utc": "2026-12-01T17:29:33+00:00",
+  "mgmt": "http://127.0.0.1:29193/management",
+  "provider_mgmt": "http://127.0.0.1:39193/management",
+  "special_text": true,
+  "payload_version": "1.0.0",
+  "passed": 35,
+  "failed": 3,
+  "skipped": 1,
+  "checks": [
+    {
+      "id": "AS-1",
+      "part": "catalogue",
+      "check": "assets: create",
+      "finding": "-",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-2",
+      "part": "catalogue",
+      "check": "assets: duplicate create answers 409",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-3",
+      "part": "catalogue",
+      "check": "assets: read by id",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-4",
+      "part": "catalogue",
+      "check": "assets: text with quotes, line breaks and accents read back unchanged",
+      "finding": "FN-11",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-5",
+      "part": "catalogue",
+      "check": "assets: update, then read shows the new text",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-6",
+      "part": "catalogue",
+      "check": "assets: list with filter id = X returns only X",
+      "finding": "FN-2",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-7",
+      "part": "catalogue",
+      "check": "assets: list sorted by id descending",
+      "finding": "FN-2",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-8",
+      "part": "catalogue",
+      "check": "assets: delete fc1201172933-as-1, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "AS-9",
+      "part": "catalogue",
+      "check": "assets: delete fc1201172933-as-2, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-1",
+      "part": "catalogue",
+      "check": "contractdefinitions: create",
+      "finding": "-",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-2",
+      "part": "catalogue",
+      "check": "contractdefinitions: duplicate create answers 409",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-3",
+      "part": "catalogue",
+      "check": "contractdefinitions: read by id",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-4",
+      "part": "catalogue",
+      "check": "contractdefinitions: text with quotes, line breaks and accents read back unchanged",
+      "finding": "FN-11",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-5",
+      "part": "catalogue",
+      "check": "contractdefinitions: update, then read shows the new text",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-6",
+      "part": "catalogue",
+      "check": "contractdefinitions: list with filter id = X returns only X",
+      "finding": "FN-2",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-7",
+      "part": "catalogue",
+      "check": "contractdefinitions: list sorted by id descending",
+      "finding": "FN-2",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-8",
+      "part": "catalogue",
+      "check": "contractdefinitions: delete fc1201172933-cd-1, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "CD-9",
+      "part": "catalogue",
+      "check": "contractdefinitions: delete fc1201172933-cd-2, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-1",
+      "part": "catalogue",
+      "check": "policydefinitions: create",
+      "finding": "-",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-2",
+      "part": "catalogue",
+      "check": "policydefinitions: duplicate create answers 409",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-3",
+      "part": "catalogue",
+      "check": "policydefinitions: read by id",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-4",
+      "part": "catalogue",
+      "check": "policydefinitions: text with quotes, line breaks and accents read back unchanged",
+      "finding": "FN-11",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-5",
+      "part": "catalogue",
+      "check": "policydefinitions: update, then read shows the new text",
+      "finding": "FN-1",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-6",
+      "part": "catalogue",
+      "check": "policydefinitions: list with filter id = X returns only X",
+      "finding": "FN-2",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-7",
+      "part": "catalogue",
+      "check": "policydefinitions: list sorted by id descending",
+      "finding": "FN-2",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-8",
+      "part": "catalogue",
+      "check": "policydefinitions: delete fc1201172933-pd-1, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "fail",
+      "detail": "delete HTTP 500: ; read after delete HTTP 404"
+    },
+    {
+      "id": "PD-9",
+      "part": "catalogue",
+      "check": "policydefinitions: delete fc1201172933-pd-2, then read answers 404",
+      "finding": "FN-1, FN-12",
+      "status": "fail",
+      "detail": "delete HTTP 500: ; read after delete HTTP 404"
+    },
+    {
+      "id": "PD-10",
+      "part": "catalogue",
+      "check": "policy used by a contract definition: delete answers 409",
+      "finding": "EDC rule",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "PD-11",
+      "part": "catalogue",
+      "check": "unused policy, while other contract definitions exist: delete succeeds",
+      "finding": "FN-12",
+      "status": "fail",
+      "detail": "HTTP 500: "
+    },
+    {
+      "id": "X-1",
+      "part": "exchange",
+      "check": "catalogue: the provider offers the asset",
+      "finding": "FN-6",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-2",
+      "part": "exchange",
+      "check": "negotiation reaches FINALIZED with an agreement",
+      "finding": "FN-8, FN-9, FN-10",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-3",
+      "part": "exchange",
+      "check": "consumer reads the agreement; it is for the right asset",
+      "finding": "FN-9",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-4",
+      "part": "exchange",
+      "check": "the agreement's negotiation is the right one",
+      "finding": "FN-12",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-5",
+      "part": "exchange",
+      "check": "provider has an agreement for the asset and reads it by id",
+      "finding": "FN-9",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-7a",
+      "part": "exchange",
+      "check": "consumer starts a transfer",
+      "finding": "FN-9",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-7",
+      "part": "exchange",
+      "check": "with two agreements, the provider's transfer uses the requested one",
+      "finding": "FN-12, FN-13",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-8",
+      "part": "exchange",
+      "check": "suspend, resume and terminate a transfer",
+      "finding": "FN-10",
+      "status": "skip",
+      "detail": "the transfer did not reach STARTED (state TERMINATED); a data plane is needed"
+    },
+    {
+      "id": "X-11",
+      "part": "exchange",
+      "check": "terminate a negotiation, delete it, read answers 404",
+      "finding": "FN-10",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "id": "X-12",
+      "part": "exchange",
+      "check": "an asset with an agreement cannot be deleted (409)",
+      "finding": "EDC rule",
+      "status": "pass",
+      "detail": ""
+    }
+  ]
+}

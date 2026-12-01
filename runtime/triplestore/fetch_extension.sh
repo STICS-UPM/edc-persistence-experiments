@@ -6,14 +6,21 @@
 #
 #   runtime/triplestore/fetch_extension.sh            # then: docker compose --profile triplestore ...
 #
-# Pinned commit: b83184d on branch fixes-2026-11-26 of STICS-UPM/triplestore-extension-connector.
+# Pinned commit: 70eb693 on branch fixes-2026-11-26 of STICS-UPM/triplestore-extension-connector.
 # It already contains what patches 0001 and 0002 did (0bc31a9, meeting of 2026-11-25), the
 # meta-subject layout of plan decision D52 (65188d4) and the Jackson results parser that fixes
 # FN-16 (ed35d4f); those patches are kept in superseded/. It also accepts absolute IRIs as ids
-# (FN-10a, 5d70751), gives data plane instances the runtime clock (FN-17, ec6dc55) and escapes
-# SPARQL literals correctly (FN-11, 4f68836), also the JSON of the lease stores (FN-9, b83184d).
-# The functional defects still open (FN-2 ... FN-5, FN-8, FN-10b-c, FN-12, FN-13) are NOT patched: the variant
-# reproduces the extension as it is in the branch, so the functional check shows its state.
+# (FN-10a, 5d70751), gives data plane instances the runtime clock (FN-17, ec6dc55), escapes
+# SPARQL literals correctly (FN-11, 4f68836) and the JSON of the lease stores (FN-9, b83184d).
+# Fixes of 2026-12-01: the lease poll matches the stored state, type and pending (FN-8, f3bf329);
+# listings apply filter, sort and paging, and countAssets counts (FN-2, FN-3, 46c91d0); leases
+# by id use the meta-subject (FN-10b, b1ea20c); transfers keep the fields EDC hides from JSON and
+# index the correlation id (FN-20, FN-13, 7260d28); the asset store is also the
+# DataAddressResolver (FN-21, 6831e35); policy delete returns the entity (FN-4, 70eb693).
+# With them the functional check gives the same result on the triplestore as in memory.
+# Still open, none on the measured paths: FN-5 (error codes), FN-10c, FN-18 and FN-19 (not used
+# by this runtime: participant stores are left out and the contract definition graph is set in
+# docker-compose.yml).
 #
 # Selected store extensions (the SQL BOM's counterparts): asset, policy definition, contract
 # definition, contract negotiation (with agreements), transfer process, EDR index and cache,
@@ -23,7 +30,7 @@ set -euo pipefail
 shopt -s nullglob
 
 REPO="${TRIPLESTORE_REPO:-https://github.com/STICS-UPM/triplestore-extension-connector.git}"
-COMMIT="${TRIPLESTORE_COMMIT:-b83184d1a973bf86ea66f36e577a698035d9a463}"
+COMMIT="${TRIPLESTORE_COMMIT:-70eb693a40113f23dd4c434b74b4c306c46853fc}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TARGET="$HERE/../launchers/triplestore/src/main"
 TESTS="$HERE/../launchers/triplestore/src/test"

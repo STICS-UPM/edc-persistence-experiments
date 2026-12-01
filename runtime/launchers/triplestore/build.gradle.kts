@@ -7,6 +7,9 @@ dependencies {
     implementation(libs.edc.bom.controlplane.base)
     implementation(libs.edc.iam.mock)
     implementation(libs.sparql.streamline)
+    // FN-2/FN-3: the stores evaluate query criteria with EDC's own resolvers (also in the BOM at runtime).
+    implementation(libs.edc.query.lib)
+    implementation(libs.edc.store.lib)
 
     // N1 of the test plan: the stores on an in-memory Jena dataset (runtime/triplestore/tests).
     testImplementation(platform(libs.junit.bom))
