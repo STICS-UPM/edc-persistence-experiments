@@ -44,7 +44,8 @@ BACKENDS = {
     "postgres": {"consumer": "edc-postgres", "db": "postgres"},
     "triplestore": {"consumer": "edc-triplestore", "db": "fuseki"},
 }
-PROVIDER = {"provider": "edc-provider-postgres", "provider-db": "postgres-provider"}
+PROVIDER = {"provider": "edc-provider-postgres", "provider-db": "postgres-provider",
+            "data-server": "data-server"}
 DATA_DIR = {"postgres": "/var/lib/postgresql/data", "fuseki": "/data/edc"}
 
 CATALOGUE = ("asset", "policy", "contract-definition")
