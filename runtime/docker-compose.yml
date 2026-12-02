@@ -219,6 +219,16 @@ services:
       timeout: 2s
       retries: 30
 
+  # Counterparty for the measured negotiation "terminate" only (runtime/dsp-stub/stub.py).
+  dsp-stub:
+    profiles: ["provider-postgres"]
+    image: python:3.12-alpine
+    command: ["python", "/stub/stub.py"]
+    volumes:
+      - ./dsp-stub:/stub:ro
+    cpus: 0.5
+    mem_limit: 128m
+
   edc-provider-triplestore:
     <<: *provider
     profiles: ["provider-triplestore"]
