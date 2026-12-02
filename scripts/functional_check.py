@@ -289,8 +289,14 @@ def exchange_part(rep: Report, args, consumer: Edc, provider: Edc, prefix: str, 
     if state == "STARTED":
         r = consumer.transfer_command(tid, "suspend")
         st = wait_for(lambda: consumer.transfer_state(tid), {"SUSPENDED"}, args.timeout_s)
-        rep.check("X-8", "exchange", "suspend a started transfer", "FN-10", st == "SUSPENDED",
-                  f"{describe(r)}; state {st}")
+        # The consumer is SUSPENDED as soon as it has sent the suspension; the provider gets
+        # there only after its data plane has suspended the flow. A resume that arrives before
+        # that is refused with 409 ("transfer cannot be started"), in any back-end: wait for both.
+        pst = wait_for(lambda: field_of(find_provider_transfer(provider, tid) or {}, "state"),
+                       {"SUSPENDED"} | FINAL_TRANSFER_STATES, args.timeout_s)
+        rep.check("X-8", "exchange", "suspend a started transfer", "FN-10",
+                  st == "SUSPENDED" and pst == "SUSPENDED",
+                  f"{describe(r)}; state {st}, provider {pst}")
         r = consumer.transfer_command(tid, "resume")
         st = wait_for(lambda: consumer.transfer_state(tid), {"STARTED"}, args.timeout_s)
         rep.check("X-9", "exchange", "resume it", "FN-10", st == "STARTED",

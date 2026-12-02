@@ -1,5 +1,6 @@
 [versions]
-# The measured runtime: vanilla Eclipse EDC, no extensions of our own.
+# The measured runtime: vanilla Eclipse EDC. Only code of ours: the provider's data plane
+# support (launchers/dataplane, D54).
 edc = "0.15.1"
 # SPARQL client used by the triplestore extension (its build.gradle.kts, commit 4588585).
 sparql-streamline = "1.1.9"
@@ -16,6 +17,13 @@ edc-iam-mock = { module = "org.eclipse.edc:iam-mock", version.ref = "edc" }
 edc-json-lib = { module = "org.eclipse.edc:json-lib", version.ref = "edc" }
 edc-query-lib = { module = "org.eclipse.edc:query-lib", version.ref = "edc" }
 edc-store-lib = { module = "org.eclipse.edc:store-lib", version.ref = "edc" }
+# Data plane of the provider (D54; launchers/dataplane), as in EDC Samples transfer-00.
+edc-control-plane-api-client = { module = "org.eclipse.edc:control-plane-api-client", version.ref = "edc" }
+edc-data-plane-core = { module = "org.eclipse.edc:data-plane-core", version.ref = "edc" }
+edc-data-plane-self-registration = { module = "org.eclipse.edc:data-plane-self-registration", version.ref = "edc" }
+edc-data-plane-signaling-api = { module = "org.eclipse.edc:data-plane-signaling-api", version.ref = "edc" }
+edc-data-plane-http = { module = "org.eclipse.edc:data-plane-http", version.ref = "edc" }
+edc-data-plane-iam = { module = "org.eclipse.edc:data-plane-iam", version.ref = "edc" }
 jena-tdb2 = { module = "org.apache.jena:jena-tdb2", version.ref = "jena" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

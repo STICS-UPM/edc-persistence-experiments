@@ -59,7 +59,8 @@ docker compose -f runtime/docker-compose.yml --profile triplestore up -d --build
 | Fuseki | Apache release tarball checked against its SHA-512, Java 21, one TDB2 dataset `edc` with `/edc/query` and `/edc/update`, no volume, 1 GiB heap, 2 CPUs, 2 GiB | `runtime/fuseki/Dockerfile` |
 
 With the fixes of 2026-12-01 the functional check gives the same result on the triplestore as in memory:
-38 passed, 0 failed, 1 skipped (X-8, which needs a data plane in both variants). Still open: FN-5 (error codes),
+38 passed, 0 failed, 1 skipped (X-8, which needed a data plane in both variants). With the data plane of
+2026-12-02 (D54) all three variants pass every check: 41 passed, 0 failed, 0 skipped. Still open: FN-5 (error codes),
 FN-10c, FN-18 and FN-19, none on the measured paths. The contract definition store's graph is set in the compose file,
 because its default is the text of the configuration key (`SparqlContractDefinitionStoreExtension.java:24-27`).
 The policy monitor and JTI validation stores have no SPARQL counterpart and stay in memory,
@@ -94,9 +95,20 @@ each, 8 in total, the size of the benchmark VM, and the load generator runs on t
 provider then competes for CPU with the system under test; report it, or measure the
 catalogue entities without a provider.
 
-The runtime has no data plane. Transfers therefore cannot reach `STARTED`: they end
-`TERMINATED`, and the functional check skips suspend, resume and terminate (X-8) with that
-reason. Which data plane to use is open (Q29).
+**Data plane (D54).** Only the provider has one, embedded in its image: the provider services
+build with `DATAPLANE=true` (Dockerfile), which adds `runtime/launchers/dataplane` to the
+variant's launcher. It holds EDC 0.15.1's data plane modules, as in the provider of EDC Samples
+transfer-00 (`data-plane-core`, `-self-registration`, `-signaling-api`, `-http`, `-iam`,
+`control-plane-api-client`), and `BenchDataPlaneExtension`, the only code of ours in the
+runtime. That extension registers the public endpoint generator for `HttpData` that HttpData-PULL
+transfers need (EDC 0.15.1 ships none: `data-plane-public-api-v2` was last released for 0.14.1),
+and stores an EC key pair, generated at start, in the in-memory vault for the EDR tokens. The
+endpoint is only written into the EDRs; nothing serves it, because the experiments never
+download data. The data plane's own stores (data flows, access tokens) are EDC's in-memory ones
+in every variant; the data plane instance store belongs to the control plane, so it follows the
+variant (in memory, SQL, `SparqlDataPlaneInstanceStore`). The consumer, the connector under
+test, has no data plane: a PULL transfer needs none on its side. Transfers reach `STARTED` and
+stay there until they are suspended or terminated.
 
 ## Functional check
 
@@ -118,7 +130,7 @@ fails. Each check names the defect it would expose (sheet E1_Findings of the pla
 | X-1 | the provider's catalogue offers the asset | FN-6 |
 | X-2..X-5 | negotiation reaches FINALIZED; agreement readable on both sides; agreement's negotiation is the right one | FN-8, FN-9, FN-10, FN-12 |
 | X-7 | with two agreements, the provider's transfer uses the requested one | FN-12, FN-13 |
-| X-8..X-10 | suspend, resume, terminate a started transfer (needs a data plane) | FN-10 |
+| X-8..X-10 | suspend (consumer and provider both SUSPENDED), resume, terminate a started transfer | FN-10 |
 | X-11 | terminate a negotiation, delete it, read answers 404 | FN-10 |
 | X-12 | an asset with an agreement cannot be deleted (409) | EDC rule |
 

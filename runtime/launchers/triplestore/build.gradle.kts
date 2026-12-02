@@ -6,6 +6,8 @@
 dependencies {
     implementation(libs.edc.bom.controlplane.base)
     implementation(libs.edc.iam.mock)
+    // Provider image only (Dockerfile DATAPLANE=true): the embedded data plane of D54.
+    if (project.hasProperty("withDataPlane")) implementation(project(":launchers:dataplane"))
     implementation(libs.sparql.streamline)
     // FN-2/FN-3: the stores evaluate query criteria with EDC's own resolvers (also in the BOM at runtime).
     implementation(libs.edc.query.lib)

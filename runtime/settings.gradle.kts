@@ -13,6 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
+include(":launchers:dataplane")
 include(":launchers:memory")
 include(":launchers:postgres")
 include(":launchers:triplestore")

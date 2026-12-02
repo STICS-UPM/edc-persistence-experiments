@@ -18,7 +18,9 @@
 # The provider's management API is on localhost:39193/management (BENCH_PROVIDER_MGMT_PORT).
 # Inside the compose network the connectors are "edc-consumer" and "edc-provider"; the
 # provider's DSP address is http://edc-provider:19194/protocol/2025-1. Which store the provider
-# uses is still open (plan question Q27). There is no data plane: transfers cannot start (Q29).
+# uses is still open (plan question Q27). Only the provider has a data plane, embedded in its
+# image (D54: Dockerfile DATAPLANE=true, launchers/dataplane); HttpData-PULL transfers reach
+# STARTED. Its public endpoint is only written into the EDRs: nothing serves it.
 # Environment variables override connector.properties (EDC ConfigurationLoader: file, then
 # environment, then system properties).
 
@@ -67,6 +69,11 @@ x-provider-env: &provider-env
   JAVA_OPTS: "-Xms1g -Xmx1g"
   EDC_PARTICIPANT_ID: "bench-provider"
   EDC_DSP_CALLBACK_ADDRESS: "http://edc-provider:19194/protocol"
+  # Data plane (D54): self-registration with the control plane's own control API, and the vault
+  # aliases of the EDR token keys that BenchDataPlaneExtension generates at start.
+  EDC_DATAPLANE_API_PUBLIC_BASEURL: "http://edc-provider:19291/public"
+  EDC_TRANSFER_PROXY_TOKEN_SIGNER_PRIVATEKEY_ALIAS: "bench-dataplane-private-key"
+  EDC_TRANSFER_PROXY_TOKEN_VERIFIER_PUBLICKEY_ALIAS: "bench-dataplane-public-key"
 
 # Triplestore variant: the SPARQL stores talk to a Fuseki container over HTTP. The contract
 # definition store reads its graph from a key whose default is the key's own text and reuses
@@ -173,7 +180,8 @@ services:
       context: .
       args:
         VARIANT: memory
-    image: edc-bench:memory
+        DATAPLANE: "true"
+    image: edc-bench:memory-provider
     environment:
       <<: *provider-env
 
@@ -184,7 +192,8 @@ services:
       context: .
       args:
         VARIANT: postgres
-    image: edc-bench:postgres
+        DATAPLANE: "true"
+    image: edc-bench:postgres-provider
     environment:
       <<: *provider-env
       EDC_DATASOURCE_DEFAULT_URL: "jdbc:postgresql://postgres-provider:5432/edc"
@@ -217,7 +226,8 @@ services:
       context: .
       args:
         VARIANT: triplestore
-    image: edc-bench:triplestore
+        DATAPLANE: "true"
+    image: edc-bench:triplestore-provider
     environment:
       <<: *provider-env
       EDC_TRIPLESTORE_SPARQL_QUERY_ENDPOINT: "http://fuseki-provider:3030/edc/query"

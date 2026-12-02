@@ -119,8 +119,9 @@ one runs at a time and the benchmark target doesn't change between systems.
 The container healthcheck uses the observability API, which doesn't touch
 the stores.
 
-Only the control plane is built: S1–S7 don't need a data plane. S8
-(negotiation/transfer) will add one.
+The connector under test is a control plane only: S1–S7 don't need a data
+plane. For negotiations and transfers the provider connector embeds one
+(plan decision D54; `docs/background_and_functional_check.md`).
 
 ## Dataset
 
