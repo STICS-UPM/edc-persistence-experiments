@@ -46,6 +46,9 @@ x-connector: &connector
 # provider's container (EDC appends the DSP version path, e.g. /2025-1).
 x-consumer-env: &consumer-env
   JAVA_OPTS: "-Xms1g -Xmx1g"
+  # Console log level (D64): WARNING for the measurements; BENCH_LOG_LEVEL=INFO reproduces the
+  # default, in which the triplestore extension logs every query (monitor.info).
+  EDC_ARGS: "--log-level=${BENCH_LOG_LEVEL:-WARNING}"
   EDC_PARTICIPANT_ID: "bench-consumer"
   EDC_DSP_CALLBACK_ADDRESS: "http://edc-consumer:19194/protocol"
 
@@ -67,6 +70,9 @@ x-provider: &provider
 
 x-provider-env: &provider-env
   JAVA_OPTS: "-Xms1g -Xmx1g"
+  # Console log level (D64): WARNING for the measurements; BENCH_LOG_LEVEL=INFO reproduces the
+  # default, in which the triplestore extension logs every query (monitor.info).
+  EDC_ARGS: "--log-level=${BENCH_LOG_LEVEL:-WARNING}"
   EDC_PARTICIPANT_ID: "bench-provider"
   EDC_DSP_CALLBACK_ADDRESS: "http://edc-provider:19194/protocol"
   # Data plane (D54): self-registration with the control plane's own control API, and the vault

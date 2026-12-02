@@ -21,4 +21,8 @@ COPY --from=build /src/launchers/${VARIANT}/build/libs/connector.jar connector.j
 COPY config/connector.properties config/connector.properties
 # Same heap for every variant; JAVA_OPTS can override it from docker-compose.
 ENV JAVA_OPTS="-Xms1g -Xmx1g"
-ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} -Dedc.fs.config=/app/config/connector.properties -jar connector.jar"]
+# EDC_ARGS are the runtime's program arguments, e.g. --log-level=WARNING: EDC 0.15.1 reads the
+# console monitor's level only from this argument (boot ExtensionLoader.parseLogLevel; values
+# SEVERE, WARNING, INFO, DEBUG; default INFO). Empty here, set by docker-compose (D64).
+ENV EDC_ARGS=""
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS} -Dedc.fs.config=/app/config/connector.properties -jar connector.jar ${EDC_ARGS}"]
