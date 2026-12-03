@@ -6,9 +6,10 @@
 # All expose the management API on localhost:29193/management (BENCH_MGMT_PORT). Only one profile may run
 # at a time: they share the port so the benchmark target doesn't change between systems.
 #
-# Resources are capped identically for the connector in every variant. In the Postgres and
-# triplestore variants the database is an additional container with the same cap; that cost
-# is part of the system under test.
+# Resources are capped identically for the connector in every variant (2 CPUs, 5 GB, heap
+# 4 GB, D71). In the Postgres and triplestore variants the database is an additional container
+# with the same cap; that cost is part of the system under test. The provider is not measured
+# and keeps 2 CPUs, 2 GB and a 1 GB heap (it held a level-3 load at 931 MiB peak).
 #
 # Negotiations, agreements and transfers need a second connector, the provider. Add one of
 # the provider profiles to the system under test (the connector under test is the consumer):
@@ -28,11 +29,11 @@ x-connector: &connector
   build:
     context: .
   environment:
-    JAVA_OPTS: "-Xms1g -Xmx1g"
+    JAVA_OPTS: "-Xms4g -Xmx4g"
   ports:
     - "127.0.0.1:${BENCH_MGMT_PORT:-29193}:19193"
   cpus: 2
-  mem_limit: 2g
+  mem_limit: 5g
   healthcheck:
     # Readiness of the observability API: answers once every extension has started and
     # doesn't touch the stores, so it doesn't disturb the measurements.
@@ -45,7 +46,9 @@ x-connector: &connector
 # DSP callback address don't touch the stores; the callback must be reachable from the
 # provider's container (EDC appends the DSP version path, e.g. /2025-1).
 x-consumer-env: &consumer-env
-  JAVA_OPTS: "-Xms1g -Xmx1g"
+  # 4 GB heap for the connector under test in every variant (D71): with 1 GB the in-memory
+  # store ran out of heap at about 160,000 catalogue entities while loading level 3.
+  JAVA_OPTS: "-Xms4g -Xmx4g"
   # Console log level (D64): WARNING for the measurements; BENCH_LOG_LEVEL=INFO reproduces the
   # default, in which the triplestore extension logs every query (monitor.info).
   EDC_ARGS: "--log-level=${BENCH_LOG_LEVEL:-WARNING}"
@@ -90,10 +93,14 @@ x-fuseki: &fuseki
     context: ./fuseki
   image: edc-bench:fuseki-6.2.0
   environment:
-    # Same heap as the connector.
-    JVM_ARGS: "-Xmx1g"
+    # Same heap as the connector under test (D71).
+    JVM_ARGS: "-Xmx4g"
   cpus: 2
-  mem_limit: 2g
+  mem_limit: 5g
+  # Anonymous volume, like the PostgreSQL image's own: removed by `down -v`, and lets
+  # scripts/stack.py snapshot/restore copy the TDB2 directory (D72).
+  volumes:
+    - /data/edc
   healthcheck:
     test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3030/$$/ping"]
     interval: 2s
@@ -144,10 +151,11 @@ services:
       POSTGRES_DB: edc
       POSTGRES_USER: edc
       POSTGRES_PASSWORD: edc
-    # No volume: every `up` starts from an empty database (the benchmark also cleans the
-    # store before each run). Default PostgreSQL configuration, no tuning.
+    # No named volume: the image declares an anonymous one on /var/lib/postgresql/data, which
+    # `down -v` removes, so every `up` starts from an empty database. Default PostgreSQL
+    # configuration, no tuning.
     cpus: 2
-    mem_limit: 2g
+    mem_limit: 5g
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U edc -d edc"]
       interval: 2s

@@ -17,6 +17,7 @@ RUN curl -fsSLo fuseki.tar.gz \
 RUN mkdir -p /data/edc
 WORKDIR /opt/fuseki
 EXPOSE 3030
-# One TDB2 dataset "edc" with query and update endpoints. No volume: every `up` starts from
-# an empty store, like the PostgreSQL container. Default Fuseki configuration otherwise.
+# One TDB2 dataset "edc" with query and update endpoints. Every `up` starts from an empty
+# store, like the PostgreSQL container (the compose file mounts an anonymous volume on
+# /data/edc, removed by `down -v`). Default Fuseki configuration otherwise.
 ENTRYPOINT ["sh", "-c", "exec ./fuseki-server --tdb2 --loc=/data/edc --update /edc"]
