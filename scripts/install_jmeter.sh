@@ -21,7 +21,9 @@ for url in "https://dlcdn.apache.org/jmeter/binaries/apache-jmeter-${JMETER_VERS
            "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz"; do
   curl -fsSL --connect-timeout 15 -o "${TGZ}" "${url}" && break
 done
-echo "${JMETER_SHA512}  ${TGZ}" | sha512sum -c - >&2
+# sha512sum on Linux; macOS ships shasum instead.
+if command -v sha512sum >/dev/null; then SHA512=(sha512sum); else SHA512=(shasum -a 512); fi
+echo "${JMETER_SHA512}  ${TGZ}" | "${SHA512[@]}" -c - >&2
 tar -xzf "${TGZ}" -C "${TOOLS_DIR}"
 rm -f "${TGZ}"
 echo "${TARGET}/bin/jmeter"
