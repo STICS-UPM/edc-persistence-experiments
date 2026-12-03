@@ -33,6 +33,7 @@ import argparse
 import json
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -261,6 +262,26 @@ def cmd_load(a) -> int:
     # and WAL, so the growth is the population's own footprint.
     report = {"backend": a.backend, "level": a.level, "scale": a.scale,
               "disk_before_load": disk_bytes(a.backend), "steps": []}
+    # TDB2 keeps every old version until compacted (~67 KB per write transaction, D72): level 3
+    # would need ~157 GB before the final compaction (extrapolated). The Fuseki store is
+    # therefore compacted every --compact-every seconds while loading; Fuseki compacts a live
+    # dataset (checked 2026-12-03: 6 compactions under 8 writers, 0 errors).
+    every = a.compact_every if a.compact_every is not None else \
+        (600 if a.backend == "triplestore" else 0)
+    periodic = {"every_s": every, "runs": []}
+    stop = threading.Event()
+
+    def compactor() -> None:
+        while not stop.wait(every):
+            before = disk_bytes(a.backend).get("bytes")
+            step = compact(a.backend)
+            periodic["runs"].append({"disk_before": before, **step,
+                                     "disk_after": disk_bytes(a.backend).get("bytes")})
+            print(json.dumps({"periodic_compaction": periodic["runs"][-1]}), file=sys.stderr)
+
+    worker = threading.Thread(target=compactor, daemon=True) if every > 0 else None
+    if worker:
+        worker.start()
     for entity in CATALOGUE + RUNTIME:
         count = catalogue if entity in CATALOGUE else runtime
         cmd = [sys.executable, str(ROOT / "scripts" / "load_background.py"), "--entity", entity,
@@ -277,6 +298,10 @@ def cmd_load(a) -> int:
         print(json.dumps(step), file=sys.stderr)
         if rc != 0:
             break
+    stop.set()
+    if worker:
+        worker.join()
+    report["periodic_compaction"] = periodic
     report["disk_after_load"] = disk_bytes(a.backend)
     if all(st["returncode"] == 0 for st in report["steps"]):
         # Every loaded level is compacted before it is measured or copied (D72).
@@ -306,6 +331,9 @@ def main(argv: list[str] | None = None) -> int:
             s.add_argument("--workers", type=int, default=8)
             s.add_argument("--scale", type=int, default=1,
                            help="divide every count (smoke tests only)")
+            s.add_argument("--compact-every", type=float,
+                           help="seconds between compactions while loading "
+                                "(default 600 for triplestore, 0 = never)")
         if name == "snapshot":
             s.add_argument("--to", type=Path, required=True, help="folder for the copy")
         if name == "restore":
