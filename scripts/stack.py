@@ -10,7 +10,7 @@ population of one level (D62, D63), measured, and stopped with its volumes remov
   python3 scripts/stack.py containers postgres         # label=container lines for the sampler
   python3 scripts/stack.py load postgres 2 --out DIR   # background population of level 2
   python3 scripts/stack.py disk postgres               # size of the database data directory
-  python3 scripts/stack.py compact triplestore         # reclaim old data (TDB2 / VACUUM FULL)
+  python3 scripts/stack.py compact triplestore         # consumer stopped, reclaim old data
   python3 scripts/stack.py snapshot postgres --to DIR  # stop the stack, copy both databases
   python3 scripts/stack.py restore postgres --from DIR # fresh stack from a snapshot
   python3 scripts/stack.py down                        # stop everything, remove volumes
@@ -33,7 +33,6 @@ import argparse
 import json
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -91,19 +90,30 @@ def container_names(backend: str) -> dict[str, str]:
     return {label: by_service[svc] for label, svc in roles(backend).items() if svc in by_service}
 
 
-def cmd_up(a) -> int:
-    t0 = time.monotonic()
-    up = [*profiles(a.backend), "up", "-d", "--wait", *(["--build"] if a.build else [])]
-    # Seen on 2026-12-02 and twice in a row on 2026-12-03, right after a `down` (the stack then
-    # came up healthy on a later try): up to three attempts before giving up.
-    for attempt in range(3):
+def start(backend: str, *services: str, build: bool = False) -> None:
+    """`up -d --wait`, restarting the consumer when it does not become healthy.
+
+    Now and then (2026-12-02, three times on 2026-12-03) a consumer starts with its management
+    API working and /api/check/health at 200, but /api/check/readiness answers 404, so the
+    healthcheck never passes; a restart of the container fixed it every time (4 of 4). A
+    repeated `up --wait` does not help, since it leaves the running container as it is.
+    """
+    up = [*profiles(backend), "up", "-d", "--wait", *(["--build"] if build else []), *services]
+    for attempt in range(4):
         try:
             compose(*up)
-            break
+            return
         except subprocess.CalledProcessError:
-            if attempt == 2:
+            if attempt == 3:
                 raise
-            time.sleep(10)
+            print(f"not healthy, restarting {BACKENDS[backend]['consumer']} "
+                  f"(attempt {attempt + 2})", file=sys.stderr)
+            compose(*profiles(backend), "restart", BACKENDS[backend]["consumer"])
+
+
+def cmd_up(a) -> int:
+    t0 = time.monotonic()
+    start(a.backend, build=a.build)
     print(f"up {a.backend} in {time.monotonic() - t0:.1f} s", file=sys.stderr)
     for label, name in container_names(a.backend).items():
         print(f"{label}={name}")
@@ -182,11 +192,20 @@ def compact(backend: str) -> dict:
     POST /$/compact/<dataset>?deleteOld=true (checked on Fuseki 6.2.0, 2026-12-03) writes a new
     generation and deletes the old one. PostgreSQL gets the counterpart, VACUUM FULL ANALYZE,
     which rewrites every table and its indexes without dead rows.
+
+    The consumer is stopped first and started again afterwards. Fuseki compacts only in
+    exclusive mode, which waits until no transaction is open; the running consumer's state
+    machines poll Fuseki without pause (~17 lease updates and ~17 queries per second with
+    nothing to do, seen 2026-12-03), and a compaction started under them never finished (waited 5 h).
+    PostgreSQL is compacted the same way so
+    both back-ends follow one procedure.
     """
     if "db" not in BACKENDS[backend]:
         return {}
     name = container_names(backend)["db"]
+    consumer = BACKENDS[backend]["consumer"]
     t0 = time.monotonic()
+    compose(*profiles(backend), "stop", consumer)
     if backend == "triplestore":
         base = "http://127.0.0.1:3030/$"
         task = json.loads(docker("exec", name, "curl", "-fsS", "-X", "POST",
@@ -196,12 +215,17 @@ def compact(backend: str) -> dict:
                                      f"{base}/tasks/{task['taskId']}", capture=True))
             if "finished" in info:
                 break
+            if time.monotonic() - t0 > 3600:
+                sys.exit(f"Fuseki compaction not finished after 1 h: {info}")
             time.sleep(2)
         if not info.get("success"):
             sys.exit(f"Fuseki compaction failed: {info}")
     else:
         docker("exec", name, "psql", "-U", "edc", "-d", "edc", "-q", "-c", "VACUUM FULL ANALYZE")
-    return {"seconds": round(time.monotonic() - t0, 1)}
+    compacted = time.monotonic()
+    start(backend, consumer)
+    return {"seconds": round(time.monotonic() - t0, 1),
+            "compaction_seconds": round(compacted - t0, 1)}
 
 
 def cmd_compact(a) -> int:
@@ -247,7 +271,7 @@ def cmd_restore(a) -> int:
         path = DATA_DIR[svc]
         helper(ids[svc], f"find {path} -mindepth 1 -delete && tar -xpf /snap/{role}.tar -C {path}",
                a.src)
-    compose(*profiles(a.backend), "up", "-d", "--wait")
+    start(a.backend)
     print(f"restore {a.backend} in {time.monotonic() - t0:.1f} s", file=sys.stderr)
     for label, name in container_names(a.backend).items():
         print(f"{label}={name}")
@@ -263,45 +287,51 @@ def cmd_load(a) -> int:
     report = {"backend": a.backend, "level": a.level, "scale": a.scale,
               "disk_before_load": disk_bytes(a.backend), "steps": []}
     # TDB2 keeps every old version until compacted (~67 KB per write transaction, D72): level 3
-    # would need ~157 GB before the final compaction (extrapolated). The Fuseki store is
-    # therefore compacted every --compact-every seconds while loading; Fuseki compacts a live
-    # dataset (checked 2026-12-03: 6 compactions under 8 writers, 0 errors).
-    every = a.compact_every if a.compact_every is not None else \
-        (600 if a.backend == "triplestore" else 0)
-    periodic = {"every_s": every, "runs": []}
-    stop = threading.Event()
-
-    def compactor() -> None:
-        while not stop.wait(every):
-            before = disk_bytes(a.backend).get("bytes")
-            step = compact(a.backend)
-            periodic["runs"].append({"disk_before": before, **step,
-                                     "disk_after": disk_bytes(a.backend).get("bytes")})
-            print(json.dumps({"periodic_compaction": periodic["runs"][-1]}), file=sys.stderr)
-
-    worker = threading.Thread(target=compactor, daemon=True) if every > 0 else None
-    if worker:
-        worker.start()
+    # would need ~157 GB before a final compaction (extrapolated; 143 GB free). Each step is
+    # therefore loaded in --chunks parts, compacting after each part with the consumer stopped
+    # (see compact()); between parts nothing is in flight, since every part waits for its
+    # negotiations and transfers to reach a final state.
+    chunks = a.chunks if a.chunks is not None else (10 if a.backend == "triplestore" else 1)
+    report["chunks"] = chunks
+    report["chunk_compactions"] = []
+    agreement = None
+    failed = False
     for entity in CATALOGUE + RUNTIME:
         count = catalogue if entity in CATALOGUE else runtime
-        cmd = [sys.executable, str(ROOT / "scripts" / "load_background.py"), "--entity", entity,
-               "--count", str(count), "--size", "S2", "--mgmt", CONSUMER_MGMT,
-               "--api-key", API_KEY, "--out", str(a.out), "--workers", str(a.workers)]
-        if entity in RUNTIME:
-            cmd += ["--provider-mgmt", PROVIDER_MGMT, "--provider-api-key", API_KEY,
-                    "--provider-dsp", PROVIDER_DSP, "--outcome", "finalized"]
-        t0 = time.monotonic()
-        rc = subprocess.run(cmd).returncode
-        step = {"entity": entity, "count": count, "seconds": round(time.monotonic() - t0, 1),
-                "returncode": rc}
-        report["steps"].append(step)
-        print(json.dumps(step), file=sys.stderr)
-        if rc != 0:
+        size = -(-count // chunks)
+        for first in range(0, count, size):
+            part = min(size, count - first)
+            cmd = [sys.executable, str(ROOT / "scripts" / "load_background.py"), "--entity", entity,
+                   "--count", str(part), "--start", str(first), "--size", "S2",
+                   "--mgmt", CONSUMER_MGMT, "--api-key", API_KEY, "--out", str(a.out),
+                   "--workers", str(a.workers)]
+            if entity in RUNTIME:
+                cmd += ["--provider-mgmt", PROVIDER_MGMT, "--provider-api-key", API_KEY,
+                        "--provider-dsp", PROVIDER_DSP, "--outcome", "finalized"]
+            if entity == "transfer" and agreement:
+                # One agreement for every part: otherwise each part negotiates its own.
+                cmd += ["--agreement-id", agreement]
+            t0 = time.monotonic()
+            rc = subprocess.run(cmd).returncode
+            step = {"entity": entity, "start": first, "count": part,
+                    "seconds": round(time.monotonic() - t0, 1), "returncode": rc}
+            report["steps"].append(step)
+            print(json.dumps(step), file=sys.stderr)
+            if entity == "transfer" and agreement is None:
+                manifests = sorted(a.out.glob(f"*_transfer_{part}_S2.json"))
+                if manifests:
+                    agreement = json.loads(manifests[-1].read_text()).get("agreement_id")
+            if rc != 0:
+                failed = True
+                break
+            if chunks > 1:
+                before = disk_bytes(a.backend).get("bytes")
+                run = {"after": f"{entity} {first + part}/{count}", "disk_before": before,
+                       **compact(a.backend), "disk_after": disk_bytes(a.backend).get("bytes")}
+                report["chunk_compactions"].append(run)
+                print(json.dumps({"chunk_compaction": run}), file=sys.stderr)
+        if failed:
             break
-    stop.set()
-    if worker:
-        worker.join()
-    report["periodic_compaction"] = periodic
     report["disk_after_load"] = disk_bytes(a.backend)
     if all(st["returncode"] == 0 for st in report["steps"]):
         # Every loaded level is compacted before it is measured or copied (D72).
@@ -331,9 +361,9 @@ def main(argv: list[str] | None = None) -> int:
             s.add_argument("--workers", type=int, default=8)
             s.add_argument("--scale", type=int, default=1,
                            help="divide every count (smoke tests only)")
-            s.add_argument("--compact-every", type=float,
-                           help="seconds between compactions while loading "
-                                "(default 600 for triplestore, 0 = never)")
+            s.add_argument("--chunks", type=int,
+                           help="load each step in this many parts, compacting after each "
+                                "(default 10 for triplestore, 1 = no compaction while loading)")
         if name == "snapshot":
             s.add_argument("--to", type=Path, required=True, help="folder for the copy")
         if name == "restore":
