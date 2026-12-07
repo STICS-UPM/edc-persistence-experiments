@@ -75,6 +75,18 @@ PAIRS = {
 NO_SIZE = {"list"}                     # operations without a size factor
 GROWING = {("negotiation", "initiate"), ("transfer", "initiate")}
 PROBES = 50                            # probe entities per entity type and size
+PREPARE_TIMEOUT_S = 300.0              # per request, preparation (not measured)
+CLEANUP_TIMEOUT_S = 900.0              # per request, cleanup only (not measured)
+# D79 (2026-12-07): on the triplestore these operations read the whole graph per request (any
+# query not by id: AbstractSparqlStore.internalFindAll; policy delete scans contract definitions,
+# PolicyDefinitionServiceImpl.java:88-103; asset delete scans negotiations, AssetServiceImpl.java:97-101;
+# agreement read-negotiation scans negotiations, ContractAgreementServiceImpl.java:58-60, EDC 0.15.1).
+# At level 2 and 3 they run with fewer requests and a long response timeout, so the real latency is
+# recorded instead of JMeter's 60 s timeout. Warm-up covers at least one request per thread.
+SCAN_BOUND = {(e, "list") for e, ops in PAIRS.items() if "list" in ops} | {
+    ("policy", "delete"), ("asset", "delete"), ("agreement", "read-negotiation")}
+SCAN_WARMUP, SCAN_MEASURED, SCAN_TIMEOUT_MS = 5, 30, 600_000
+DEFAULT_TIMEOUT_MS = 60_000
 
 
 def level_configs(level: int) -> list[tuple[str, int]]:
@@ -113,8 +125,10 @@ class Ctx:
 
     def __init__(self, a):
         self.a = a
-        self.c = Edc(stack.CONSUMER_MGMT, stack.API_KEY)
-        self.p = Edc(stack.PROVIDER_MGMT, stack.API_KEY)
+        # Preparation is not measured; on the triplestore, queries other than by id read the
+        # whole graph (AbstractSparqlStore.internalFindAll), so the 30 s default is too short.
+        self.c = Edc(stack.CONSUMER_MGMT, stack.API_KEY, timeout=PREPARE_TIMEOUT_S)
+        self.p = Edc(stack.PROVIDER_MGMT, stack.API_KEY, timeout=PREPARE_TIMEOUT_S)
         self.offers: dict[str, dict] = {}
         self.probes: dict[tuple[str, str], list[str]] = {}
         self.seq = 0
@@ -154,7 +168,12 @@ class Ctx:
         return [i for i, r in zip(ids, resps) if r.ok]
 
     def delete_catalogue(self, entity: str, ids: list[str]) -> None:
-        parallel(lambda i: self.c.delete(KIND[entity], i), ids)
+        # Not measured. On the triplestore a policy delete reads every contract definition twice
+        # (PolicyDefinitionServiceImpl.deleteById, EDC 0.15.1, lines 88-103; the extension filters
+        # in Java), which took over 30 s per request at level 2 with 8 in parallel (2026-12-07):
+        # 2 workers and a client with a long timeout.
+        cleaner = Edc(stack.CONSUMER_MGMT, stack.API_KEY, timeout=CLEANUP_TIMEOUT_S)
+        parallel(lambda i: cleaner.delete(KIND[entity], i), ids, workers=2)
 
     # -- negotiations
     def offer(self, size: str) -> dict:
@@ -369,10 +388,18 @@ def write_requests(reqs: list[Req], warmup: int, folder: Path) -> list[int]:
     return sizes
 
 
-def run_jmeter(folder: Path, threads: int) -> dict:
+def block_counts(a, entity: str, op: str, conc: int) -> tuple[int, int, int]:
+    """(warm-up, measured, response timeout in ms) of one configuration (D73, D79)."""
+    if a.backend == "triplestore" and a.level >= 2 and (entity, op) in SCAN_BOUND:
+        return (max(SCAN_WARMUP // a.scale, 1, conc), max(SCAN_MEASURED // a.scale, 1),
+                SCAN_TIMEOUT_MS)
+    return a.warmup, a.measured, DEFAULT_TIMEOUT_MS
+
+
+def run_jmeter(folder: Path, threads: int, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> dict:
     jtl = folder / "requests.jtl"
     cmd = [str(JMETER), "-n", "-t", str(PLAN), f"-Jrequests={folder / 'requests.tsv'}",
-           f"-Japi_key={stack.API_KEY}", f"-Jthreads={threads}",
+           f"-Japi_key={stack.API_KEY}", f"-Jthreads={threads}", f"-Jresponse_timeout={timeout_ms}",
            "-Jjmeter.save.saveservice.output_format=csv", "-l", str(jtl),
            "-j", str(folder / "jmeter.log")]
     t0 = time.time()
@@ -473,20 +500,29 @@ def main(argv: list[str] | None = None) -> int:
             folder = run_dir / name
             print(f"[{k}/{len(configs)}] {name}", flush=True)
             t_prep = time.time()
-            reqs, cleanup = prepare(ctx, entity, op, size, a.warmup + a.measured)
-            sizes = write_requests(reqs, a.warmup, folder)
+            warmup, measured, timeout_ms = block_counts(a, entity, op, conc)
+            reqs, cleanup = prepare(ctx, entity, op, size, warmup + measured)
+            sizes = write_requests(reqs, warmup, folder)
             before = population(ctx)
             grows = {"await_negotiations": "contractnegotiations",
                      "terminate_new_transfers": "transferprocesses"}
             before_ids = {field_of(x, "@id") for k, kind in grows.items() if k in cleanup
                           for x in ctx.all(kind)}
             since = time.time()
-            res = run_jmeter(folder, conc)
-            do_cleanup(ctx, entity, cleanup, before_ids)
+            res = run_jmeter(folder, conc, timeout_ms)
+            cleanup_error = None
+            t_clean = time.time()
+            try:
+                do_cleanup(ctx, entity, cleanup, before_ids)
+            except Exception as err:   # a failed cleanup must not end the stack (2026-12-07)
+                cleanup_error = f"{type(err).__name__}: {err}"
+                print(f"    cleanup failed: {cleanup_error}", flush=True)
             meta = {"backend": a.backend, "level": a.level, "stack": a.stack, "entity": entity,
                     "operation": op, "size": size, "concurrency": conc,
                     "requests": len(reqs), "body_bytes": sorted(set(sizes)),
                     "population_before": before, "prepare_s": round(since - t_prep, 1),
+                    "cleanup_s": round(time.time() - t_clean, 1), "cleanup_error": cleanup_error,
+                    "response_timeout_ms": timeout_ms,
                     **res}
             (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
             index.append(meta)
