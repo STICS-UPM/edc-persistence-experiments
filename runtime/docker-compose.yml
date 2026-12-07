@@ -48,7 +48,10 @@ x-connector: &connector
 x-consumer-env: &consumer-env
   # 4 GB heap for the connector under test in every variant (D71): with 1 GB the in-memory
   # store ran out of heap at about 160,000 catalogue entities while loading level 3.
-  JAVA_OPTS: "-Xms4g -Xmx4g"
+  # GC log (one line per collection, pause and heap before/after) in every variant, so heap
+  # pressure is visible: the container's memory does not show it with -Xms = -Xmx. One file per
+  # JVM start (%t), since a compaction restarts the consumer; stack.py load copies them out.
+  JAVA_OPTS: "-Xms4g -Xmx4g -Xlog:gc,gc+cpu:file=/tmp/gc-%t.log:time,uptime"
   # Console log level (D64): WARNING for the measurements; BENCH_LOG_LEVEL=INFO reproduces the
   # default, in which the triplestore extension logs every query (monitor.info).
   EDC_ARGS: "--log-level=${BENCH_LOG_LEVEL:-WARNING}"

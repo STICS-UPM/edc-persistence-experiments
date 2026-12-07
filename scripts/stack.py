@@ -228,6 +228,16 @@ def compact(backend: str) -> dict:
             "compaction_seconds": round(compacted - t0, 1)}
 
 
+def copy_gc_logs(backend: str, dest: Path) -> list[str]:
+    """Copy the consumer's GC logs (/tmp/gc-*.log, runtime/docker-compose.yml) into dest."""
+    name = container_names(backend)["consumer"]
+    dest.mkdir(parents=True, exist_ok=True)
+    tar = subprocess.run(["docker", "exec", name, "sh", "-c", "cd /tmp && tar -cf - gc-*.log"],
+                         check=True, stdout=subprocess.PIPE).stdout
+    subprocess.run(["tar", "-xf", "-", "-C", str(dest)], input=tar, check=True)
+    return sorted(f.name for f in dest.glob("gc-*.log"))
+
+
 def cmd_compact(a) -> int:
     before = disk_bytes(a.backend)
     step = compact(a.backend)
@@ -337,6 +347,7 @@ def cmd_load(a) -> int:
         # Every loaded level is compacted before it is measured or copied (D72).
         report["compaction"] = compact(a.backend)
         report["disk_after_compaction"] = disk_bytes(a.backend)
+    report["gc_logs"] = copy_gc_logs(a.backend, a.out / "gc")
     (a.out / "load_report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     return 0 if all(s["returncode"] == 0 for s in report["steps"]) else 1

@@ -151,9 +151,18 @@ def get_offer(args, consumer: Edc, asset_id: str) -> dict:
     return offer
 
 
-def run_window(args, start_one, get_state, finish_one, final_states: set, result: dict) -> list:
-    """Keep up to --window processes in flight until --count have reached a final state."""
+def run_window(args, start_one, get_state, finish_one, terminate_one, final_states: set,
+               result: dict) -> list:
+    """Keep up to --window processes in flight until --count have reached a final state.
+
+    A process still not final after --timeout-s is terminated (terminate_one) and waited for
+    another --timeout-s, so the load leaves nothing running behind it: in the level-3 load on
+    the in-memory store (2026-12-03), 78 of 10,000 transfers were dropped while STARTED. These are counted under "late:<state>" (they ended in that state only after a
+    terminate); a process still not final then is counted under "timeout:<state>" and makes
+    the load fail.
+    """
     pending: dict[str, float] = {}
+    late: set[str] = set()
     started, finished_ids, last_report = 0, [], 0
     states = Counter()
     while started < args.count or pending:
@@ -168,13 +177,19 @@ def run_window(args, start_one, get_state, finish_one, final_states: set, result
                 finish_one(pid, "started")
         for pid in list(pending):
             state = get_state(pid)
+            waited = time.monotonic() - pending[pid]
             if state in final_states:
-                states[state] += 1
+                states[f"late:{state}" if pid in late else state] += 1
                 finished_ids.append(pid)
                 del pending[pid]
-            elif time.monotonic() - pending[pid] > args.timeout_s:
+            elif pid in late and waited > 2 * args.timeout_s:
                 states[f"timeout:{state}"] += 1
                 del pending[pid]
+            elif waited > args.timeout_s and pid not in late:
+                late.add(pid)
+                resp = terminate_one(pid)
+                if not resp.ok:
+                    result["terminate_errors"][str(resp.status)] += 1
             elif finish_one:
                 finish_one(pid, state)
         done = sum(states.values())
@@ -203,7 +218,7 @@ def load_negotiations(args, consumer: Edc, provider: Edc, result: dict) -> None:
 
     run_window(args, start_one, consumer.negotiation_state,
                finish_one if args.outcome == "terminated" else None,
-               FINAL_NEGOTIATION_STATES, result)
+               consumer.terminate_negotiation, FINAL_NEGOTIATION_STATES, result)
 
 
 # --------------------------------------------------------------------------- transfer
@@ -234,20 +249,27 @@ def load_transfers(args, consumer: Edc, provider: Edc, result: dict) -> None:
                                      args.provider_dsp, args.protocol, args.transfer_type,
                                      special=not args.plain_text)
     result["payload_bytes"] = {payloads.size(body): args.count}
-    stopped = set()
+    stopped: dict[str, float] = {}
 
     def start_one(_n):
         resp = consumer.initiate_transfer(body)
         return (field_of(resp.body, "@id") if resp.ok else None), resp
 
+    def terminate(pid):
+        return consumer.transfer_command(pid, "terminate")
+
     def finish_one(pid, state):
         # A transfer that started (needs a data plane) is terminated to reach a final state.
-        if state == "STARTED" and pid not in stopped:
-            consumer.transfer_command(pid, "terminate")
-            stopped.add(pid)
+        # The command is sent again every --retry-s while the transfer stays STARTED: it used
+        # to be sent once and its answer ignored.
+        if state == "STARTED" and time.monotonic() - stopped.get(pid, -1e9) > args.retry_s:
+            resp = terminate(pid)
+            stopped[pid] = time.monotonic()
+            if not resp.ok:
+                result["terminate_errors"][str(resp.status)] += 1
 
-    run_window(args, start_one, consumer.transfer_state, finish_one, FINAL_TRANSFER_STATES,
-               result)
+    run_window(args, start_one, consumer.transfer_state, finish_one, terminate,
+               FINAL_TRANSFER_STATES, result)
 
 
 # --------------------------------------------------------------------------- main
@@ -305,8 +327,11 @@ def parse_args(argv=None):
     p.add_argument("--transfer-type", default="HttpData-PULL")
     p.add_argument("--window", type=int, default=20, help="negotiations/transfers in flight")
     p.add_argument("--timeout-s", type=float, default=120.0,
-                   help="seconds to wait for each negotiation/transfer to reach a final state")
+                   help="seconds to wait for each negotiation/transfer before terminating it "
+                        "(and as long again after that)")
     p.add_argument("--poll-s", type=float, default=0.5)
+    p.add_argument("--retry-s", type=float, default=10.0,
+                   help="seconds between terminate commands to a transfer still STARTED")
     p.add_argument("--verify", action="store_true", help="count the entities after loading")
     p.add_argument("--out", type=Path, default=ROOT / "results" / "background",
                    help="folder for the manifest")
@@ -327,7 +352,7 @@ def main(argv=None) -> int:
         return dry_run(args)
     consumer = Edc(args.mgmt, args.api_key)
     provider = Edc(args.provider_mgmt, args.provider_api_key) if args.provider_mgmt else None
-    result = {"outcomes": Counter(), "failures": []}
+    result = {"outcomes": Counter(), "failures": [], "terminate_errors": Counter()}
     started = datetime.now(timezone.utc)
     t0 = time.perf_counter()
     print(f"loading {args.count} {args.entity} of {args.target_bytes} B into {args.mgmt}")
@@ -346,7 +371,8 @@ def main(argv=None) -> int:
         "elapsed_s": round(elapsed, 1),
         "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
         "outcomes": dict(result["outcomes"]),
-        **{k: v for k, v in result.items() if k not in ("outcomes",)},
+        **{k: (dict(v) if isinstance(v, Counter) else v) for k, v in result.items()
+           if k not in ("outcomes",)},
     }
     if args.verify:
         manifest["count_after"] = consumer.count(KINDS[args.entity])
