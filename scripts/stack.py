@@ -90,13 +90,23 @@ def container_names(backend: str) -> dict[str, str]:
     return {label: by_service[svc] for label, svc in roles(backend).items() if svc in by_service}
 
 
+def unhealthy_services(backend: str) -> list[str]:
+    """Compose services of this back-end whose healthcheck has not passed."""
+    out = compose(*profiles(backend), "ps", "--format", "json", capture=True)
+    items = json.loads(out) if out.lstrip().startswith("[") else \
+        [json.loads(line) for line in out.splitlines() if line.strip()]
+    return [i["Service"] for i in items if i.get("Health") in ("unhealthy", "starting")]
+
+
 def start(backend: str, *services: str, build: bool = False) -> None:
-    """`up -d --wait`, restarting the consumer when it does not become healthy.
+    """`up -d --wait`, restarting any service that does not become healthy.
 
     Now and then (2026-12-02, three times on 2026-12-03) a consumer starts with its management
     API working and /api/check/health at 200, but /api/check/readiness answers 404, so the
     healthcheck never passes; a restart of the container fixed it every time (4 of 4). A
-    repeated `up --wait` does not help, since it leaves the running container as it is.
+    repeated `up --wait` does not help, since it leaves the running container as it is. On
+    2026-12-07 the provider did the same, so every service still unhealthy is restarted (the
+    consumer when none is reported).
     """
     up = [*profiles(backend), "up", "-d", "--wait", *(["--build"] if build else []), *services]
     for attempt in range(4):
@@ -106,9 +116,10 @@ def start(backend: str, *services: str, build: bool = False) -> None:
         except subprocess.CalledProcessError:
             if attempt == 3:
                 raise
-            print(f"not healthy, restarting {BACKENDS[backend]['consumer']} "
-                  f"(attempt {attempt + 2})", file=sys.stderr)
-            compose(*profiles(backend), "restart", BACKENDS[backend]["consumer"])
+            bad = unhealthy_services(backend) or [BACKENDS[backend]["consumer"]]
+            print(f"not healthy, restarting {' '.join(bad)} (attempt {attempt + 2})",
+                  file=sys.stderr)
+            compose(*profiles(backend), "restart", *bad)
 
 
 def cmd_up(a) -> int:
