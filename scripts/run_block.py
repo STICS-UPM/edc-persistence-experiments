@@ -227,6 +227,10 @@ class Ctx:
         while len(out) < n:
             batch = [t for t in (body_id(self.c.initiate_transfer(body))
                                  for _ in range(min(20, n - len(out)))) if t]
+            if not batch:
+                # Same guard as negotiations(): without it a dead store (Fuseki OOM-killed,
+                # triplestore L2 stack 2, 2026-12-08) kept this loop retrying for 6.5 h.
+                raise SystemExit("cannot start transfers")
             states = wait_states(self.c.transfer_state, batch, {"STARTED"} | FINAL_TRANSFER_STATES)
             started = [t for t, s in states.items() if s == "STARTED"]
             if end == "TERMINATED":
