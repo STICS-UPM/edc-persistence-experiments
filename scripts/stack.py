@@ -98,6 +98,30 @@ def unhealthy_services(backend: str) -> list[str]:
     return [i["Service"] for i in items if i.get("Health") in ("unhealthy", "starting")]
 
 
+HEALTH_PATHS = ("readiness", "health", "liveness", "startup")
+
+
+def probe_health(backend: str, services: list[str]) -> None:
+    """Print the full HTTP responses of the observability endpoints of each service.
+
+    Diagnostic for the readiness 404 (2026-12-07): the controller only answers 200 or 503,
+    so the status line, headers and body (Jersey JSON vs Jetty HTML) tell which layer
+    answers 404. Never raises: it must not change what start() does.
+    """
+    for svc in services:
+        for path in HEALTH_PATHS:
+            url = f"http://127.0.0.1:19191/api/check/{path}"
+            try:
+                res = subprocess.run(
+                    ["docker", "compose", "-f", str(COMPOSE), *profiles(backend), "exec", "-T",
+                     svc, "curl", "-i", "-sS", "--max-time", "5", url],
+                    text=True, capture_output=True, timeout=30)
+                out = (res.stdout + res.stderr).strip()
+            except Exception as e:  # noqa: BLE001 - diagnostic only
+                out = f"probe failed: {e!r}"
+            print(f"--- probe {svc} {url}\n{out}", file=sys.stderr)
+
+
 def start(backend: str, *services: str, build: bool = False) -> None:
     """`up -d --wait`, restarting any service that does not become healthy.
 
@@ -114,9 +138,10 @@ def start(backend: str, *services: str, build: bool = False) -> None:
             compose(*up)
             return
         except subprocess.CalledProcessError:
+            bad = unhealthy_services(backend) or [BACKENDS[backend]["consumer"]]
+            probe_health(backend, bad)
             if attempt == 3:
                 raise
-            bad = unhealthy_services(backend) or [BACKENDS[backend]["consumer"]]
             print(f"not healthy, restarting {' '.join(bad)} (attempt {attempt + 2})",
                   file=sys.stderr)
             compose(*profiles(backend), "restart", *bad)
