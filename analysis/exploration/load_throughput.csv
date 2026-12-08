@@ -1,0 +1,60 @@
+backend,level,stack,entity,chunks,total,elapsed_s,per_s,failures,chunk_trend
+memory,1,1,asset,1,100,1.7,58.82,0,
+memory,1,1,contract-definition,1,100,1.2,83.33,0,
+memory,1,1,negotiation,1,100,22.4,4.46,0,
+memory,1,1,policy,1,100,2.0,50.0,0,
+memory,1,1,transfer,1,100,20.4,4.9,0,
+memory,1,2,asset,1,100,1.4,71.43,0,
+memory,1,2,contract-definition,1,100,1.1,90.91,0,
+memory,1,2,negotiation,1,100,20.7,4.83,0,
+memory,1,2,policy,1,100,2.0,50.0,0,
+memory,1,2,transfer,1,100,20.3,4.93,0,
+memory,2,1,asset,1,10000,43.8,228.31,0,
+memory,2,1,contract-definition,1,10000,28.3,353.36,0,
+memory,2,1,negotiation,1,1000,170.6,5.86,0,
+memory,2,1,policy,1,10000,43.4,230.41,0,
+memory,2,1,transfer,1,1000,162.2,6.17,0,
+memory,2,2,asset,1,10000,47.0,212.77,0,
+memory,2,2,contract-definition,1,10000,27.7,361.01,0,
+memory,2,2,negotiation,1,1000,170.6,5.86,0,
+memory,2,2,policy,1,10000,38.0,263.16,0,
+memory,2,2,transfer,1,1000,162.0,6.17,0,
+memory,3,1,asset,1,100000,386.0,259.07,0,
+memory,3,1,contract-definition,1,100000,254.5,392.93,0,
+memory,3,1,negotiation,1,10000,1807.3,5.53,0,
+memory,3,1,policy,1,100000,330.7,302.39,0,
+memory,3,1,transfer,1,10000,4540.6,2.2,0,
+memory,3,2,asset,1,100000,370.4,269.98,0,
+memory,3,2,contract-definition,1,100000,259.1,385.95,0,
+memory,3,2,negotiation,1,10000,1777.1,5.63,0,
+memory,3,2,policy,1,100000,333.4,299.94,0,
+postgres,1,-,asset,1,100,2.1,47.62,0,
+postgres,1,-,contract-definition,1,100,1.1,90.91,0,
+postgres,1,-,negotiation,1,100,21.6,4.63,0,
+postgres,1,-,policy,1,100,2.5,40.0,0,
+postgres,1,-,transfer,1,100,21.9,4.57,0,
+postgres,2,-,asset,1,10000,61.7,162.07,0,
+postgres,2,-,contract-definition,1,10000,25.5,392.16,0,
+postgres,2,-,negotiation,1,1000,188.2,5.31,0,
+postgres,2,-,policy,1,10000,120.5,82.99,0,
+postgres,2,-,transfer,1,1000,185.8,5.38,0,
+postgres,3,-,asset,1,100000,324.3,308.36,0,
+postgres,3,-,contract-definition,1,100000,227.5,439.56,0,
+postgres,3,-,negotiation,1,10000,1729.2,5.78,0,
+postgres,3,-,policy,1,100000,302.3,330.8,0,
+postgres,3,-,transfer,1,10000,3391.9,2.95,0,
+triplestore,1,-,asset,10,100,14.2,7.04,0,"-3.5%/chunk (first 2s, last 1s)"
+triplestore,1,-,contract-definition,10,100,14.2,7.04,0,"+2.9%/chunk (first 1s, last 2s)"
+triplestore,1,-,negotiation,10,100,230.3,0.43,0,"-0.7%/chunk (first 24s, last 20s)"
+triplestore,1,-,policy,10,100,22.0,4.55,0,"-0.2%/chunk (first 2s, last 2s)"
+triplestore,1,-,transfer,10,100,259.4,0.39,0,"-1.6%/chunk (first 36s, last 28s)"
+triplestore,2,-,asset,10,10000,956.8,10.45,0,"-0.9%/chunk (first 96s, last 92s)"
+triplestore,2,-,contract-definition,10,10000,1017.4,9.83,0,"-0.1%/chunk (first 95s, last 102s)"
+triplestore,2,-,negotiation,10,1000,2088.3,0.48,0,"-0.8%/chunk (first 216s, last 200s)"
+triplestore,2,-,policy,10,10000,1012.1,9.88,0,"-1.6%/chunk (first 109s, last 91s)"
+triplestore,2,-,transfer,10,1000,2134.4,0.47,0,"-0.2%/chunk (first 216s, last 216s)"
+triplestore,3,-,asset,10,100000,9963.3,10.04,0,"+0.8%/chunk (first 941s, last 1009s)"
+triplestore,3,-,contract-definition,10,100000,9754.4,10.25,0,"+0.3%/chunk (first 969s, last 1017s)"
+triplestore,3,-,negotiation,10,10000,20199.7,0.5,0,"+0.2%/chunk (first 2052s, last 2019s)"
+triplestore,3,-,policy,10,100000,10499.7,9.52,0,"-0.7%/chunk (first 1064s, last 1033s)"
+triplestore,3,-,transfer,10,10000,18262.6,0.55,0,"-1.6%/chunk (first 1836s, last 1629s)"
