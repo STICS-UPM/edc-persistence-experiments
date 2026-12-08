@@ -455,6 +455,74 @@ def population(ctx: Ctx) -> dict:
     return {e: ctx.c.count(KIND[e]) for e in ("negotiation", "agreement", "transfer")}
 
 
+def save_logs(backend: str, run_dir: Path) -> None:
+    """Copy the stack's container logs into run_dir/logs before the campaign tears it down.
+
+    `stack.py down` removes the containers and their logs, so the cause of a crash could not
+    be confirmed (Fuseki, 2026-12-08; D80). Includes stopped containers. Never raises.
+    """
+    logs = run_dir / "logs"
+    try:
+        logs.mkdir(exist_ok=True)
+        out = subprocess.run(["docker", "compose", "-f", str(stack.COMPOSE),
+                              *stack.profiles(backend), "ps", "-a", "--format",
+                              "{{.Service}} {{.Name}}"],
+                             capture_output=True, text=True, timeout=60).stdout
+        for line in out.splitlines():
+            svc, name = line.split()
+            # Streamed through gzip: Fuseki logs every request (~20 MB per 15 min at L2).
+            with open(logs / f"{svc}.log.gz", "wb") as f:
+                src = subprocess.Popen(["docker", "logs", "--timestamps", name],
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                subprocess.run(["gzip", "-c"], stdin=src.stdout, stdout=f, check=True,
+                               timeout=900)
+                src.stdout.close()
+                src.wait(timeout=60)
+    except Exception as err:   # diagnostic only
+        try:
+            (logs / "error.txt").write_text(f"{type(err).__name__}: {err}\n")
+        except OSError:
+            pass
+
+
+CENSUS_IDLE_S = 60
+CENSUS_DUMPS = 3
+
+
+def state_census(ctx: Ctx, backend: str, run_dir: Path) -> None:
+    """After the last block of an in-memory stack: what keeps its state machines busy.
+
+    At level 3 the in-memory consumer uses ~1.35 of its 2 cores with no request in flight
+    (2026-12-08). This records, once measuring is over: an idle window (the resource sampler
+    is still running, so resources.csv covers it), three JVM thread dumps 5 s apart (SIGQUIT:
+    the image has a JRE without jcmd; the JVM prints the dump to stdout and keeps running),
+    and the consumer's negotiations and transfers counted by state. Never raises.
+    """
+    out: dict = {"backend": backend}
+    try:
+        out["idle_from"] = time.time()
+        time.sleep(CENSUS_IDLE_S)
+        out["idle_to"] = time.time()
+        name = stack.container_names(backend)["consumer"]
+        since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 1))
+        for _ in range(CENSUS_DUMPS):
+            subprocess.run(["docker", "kill", "--signal=QUIT", name], check=True,
+                           capture_output=True, timeout=30)
+            time.sleep(5)
+        logs = subprocess.run(["docker", "logs", "--since", since, name],
+                              capture_output=True, text=True, timeout=120)
+        (run_dir / "census_threads.txt").write_text(logs.stdout + logs.stderr)
+        for kind in ("contractnegotiations", "transferprocesses"):
+            counts: dict = {}
+            for x in ctx.all(kind):
+                state = str(field_of(x, "state"))
+                counts[state] = counts.get(state, 0) + 1
+            out[kind] = counts
+    except Exception as err:   # diagnostic only: must not fail the stack
+        out["error"] = f"{type(err).__name__}: {err}"
+    (run_dir / "state_census.json").write_text(json.dumps(out, indent=2) + "\n")
+
+
 # --------------------------------------------------------------------------- main
 
 def main(argv: list[str] | None = None) -> int:
@@ -503,7 +571,9 @@ def main(argv: list[str] | None = None) -> int:
             warmup, measured, timeout_ms = block_counts(a, entity, op, conc)
             reqs, cleanup = prepare(ctx, entity, op, size, warmup + measured)
             sizes = write_requests(reqs, warmup, folder)
-            before = population(ctx)
+            # D80: on the triplestore every page of the count reads the whole graph (~33 reads
+            # per block at L3), which drove Fuseki to its memory limit; the counts are metadata.
+            before = None if a.backend == "triplestore" and a.level >= 2 else population(ctx)
             grows = {"await_negotiations": "contractnegotiations",
                      "terminate_new_transfers": "transferprocesses"}
             before_ids = {field_of(x, "@id") for k, kind in grows.items() if k in cleanup
@@ -528,11 +598,18 @@ def main(argv: list[str] | None = None) -> int:
             index.append(meta)
             print(f"    measured {res['measured']} failed {res['measured_failed']}", flush=True)
     finally:
+        if a.backend == "memory":
+            state_census(ctx, a.backend, run_dir)
         if sampler:
             sampler.terminate()
             sampler.wait()
         (run_dir / "index.json").write_text(json.dumps(index, indent=2) + "\n")
-        (run_dir / "disk_end.json").write_text(json.dumps(stack.disk_bytes(a.backend)) + "\n")
+        save_logs(a.backend, run_dir)
+        try:
+            disk = stack.disk_bytes(a.backend)
+        except Exception as err:   # e.g. the database container is gone (2026-12-08)
+            disk = {"error": f"{type(err).__name__}: {err}"}
+        (run_dir / "disk_end.json").write_text(json.dumps(disk) + "\n")
     return 0
 
 

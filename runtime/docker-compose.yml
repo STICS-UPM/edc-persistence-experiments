@@ -99,7 +99,7 @@ x-fuseki: &fuseki
     # Same heap as the connector under test (D71).
     JVM_ARGS: "-Xmx4g"
   cpus: 2
-  mem_limit: 5g
+  mem_limit: 7g   # 5g until 2026-12-08: Fuseki hit the limit at L3 (D80); heap unchanged
   # Anonymous volume, like the PostgreSQL image's own: removed by `down -v`, and lets
   # scripts/stack.py snapshot/restore copy the TDB2 directory (D72).
   volumes:
