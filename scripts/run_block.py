@@ -34,6 +34,7 @@ import argparse
 import csv
 import json
 import random
+import signal
 import subprocess
 import sys
 import time
@@ -87,6 +88,32 @@ SCAN_BOUND = {(e, "list") for e, ops in PAIRS.items() if "list" in ops} | {
     ("policy", "delete"), ("asset", "delete"), ("agreement", "read-negotiation")}
 SCAN_WARMUP, SCAN_MEASURED, SCAN_TIMEOUT_MS = 5, 30, 600_000
 DEFAULT_TIMEOUT_MS = 60_000
+# D89 (2026-12-09): a block whose preparation exceeds this is abandoned and the stack goes on.
+# Triplestore L2 stack 1 sat 3 h in the preparation of agreement_read-negotiation_S4_c1 while
+# Fuseki grew to its 7 GiB limit and was OOM-killed (15:53 UTC).
+PREPARE_LIMIT_S = 20 * 60
+
+
+class PrepareTimeout(Exception):
+    pass
+
+
+def _alarm(_sig, _frame):
+    raise PrepareTimeout(f"preparation exceeded {PREPARE_LIMIT_S} s")
+
+
+def ensure_db(backend: str) -> bool:
+    """D89: start the database container again if it died (e.g. OOM-killed); True if restarted."""
+    svc = stack.BACKENDS[backend].get("db")
+    if svc is None:
+        return False
+    running = stack.compose(*stack.profiles(backend), "ps", "--services", "--status", "running",
+                            capture=True).split()
+    if svc in running:
+        return False
+    print(f"    {svc} not running, starting it again (D89)", flush=True)
+    stack.start(backend)
+    return True
 
 
 def level_configs(level: int) -> list[tuple[str, int]]:
@@ -544,14 +571,21 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--scale", type=int, default=1,
                    help="divide warm-up and measured counts (smoke tests only)")
     p.add_argument("--no-sampler", action="store_true")
+    p.add_argument("--skip-sizes", default="",
+                   help="comma-separated sizes not to run, e.g. S4 (D88)")
+    p.add_argument("--skip", default="",
+                   help="comma-separated entity:operation pairs not to run (D88)")
     a = p.parse_args(argv)
     a.warmup, a.measured = max(a.warmup // a.scale, 1), max(a.measured // a.scale, 1)
     pairs = [(e, o) for e, ops in PAIRS.items() for o in ops]
     if a.only:
         wanted = {tuple(x.split(":")) for x in a.only.split(",")}
         pairs = [x for x in pairs if x in wanted]
+    skip = {tuple(x.split(":")) for x in a.skip.split(",") if x}
+    pairs = [x for x in pairs if x not in skip]
+    skip_sizes = {x for x in a.skip_sizes.split(",") if x}
     configs = [(e, o, s, c) for e, o in pairs for s, c in level_configs(a.level)
-               if not (o in NO_SIZE and s != "S2")]
+               if not (o in NO_SIZE and s != "S2") and s not in skip_sizes]
     rnd = random.Random(f"{a.seed}-{a.backend}-{a.level}-{a.stack}")
     rnd.shuffle(configs)
     configs.sort(key=lambda x: (x[0], x[1]) in GROWING)      # stable: growing ones last
@@ -571,9 +605,28 @@ def main(argv: list[str] | None = None) -> int:
             name = f"{entity}_{op}_{size}_c{conc}"
             folder = run_dir / name
             print(f"[{k}/{len(configs)}] {name}", flush=True)
+            db_restarted = ensure_db(a.backend)
             t_prep = time.time()
             warmup, measured, timeout_ms = block_counts(a, entity, op, conc)
-            reqs, cleanup = prepare(ctx, entity, op, size, warmup + measured)
+            old = signal.signal(signal.SIGALRM, _alarm)
+            signal.alarm(PREPARE_LIMIT_S)
+            try:
+                reqs, cleanup = prepare(ctx, entity, op, size, warmup + measured)
+            except (Exception, SystemExit) as err:   # D89: abandon the block, keep the stack
+                meta = {"backend": a.backend, "level": a.level, "stack": a.stack,
+                        "entity": entity, "operation": op, "size": size, "concurrency": conc,
+                        "skipped": f"preparation failed: {type(err).__name__}: {err}",
+                        "prepare_s": round(time.time() - t_prep, 1),
+                        "db_restarted_before": db_restarted}
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+                index.append(meta)
+                print(f"    skipped: {meta['skipped']}", flush=True)
+                ensure_db(a.backend)
+                continue
+            finally:
+                signal.alarm(0)
+                signal.signal(signal.SIGALRM, old)
             sizes = write_requests(reqs, warmup, folder)
             # D80: on the triplestore every page of the count reads the whole graph (~33 reads
             # per block at L3), which drove Fuseki to its memory limit; the counts are metadata.
@@ -596,7 +649,7 @@ def main(argv: list[str] | None = None) -> int:
                     "requests": len(reqs), "body_bytes": sorted(set(sizes)),
                     "population_before": before, "prepare_s": round(since - t_prep, 1),
                     "cleanup_s": round(time.time() - t_clean, 1), "cleanup_error": cleanup_error,
-                    "response_timeout_ms": timeout_ms,
+                    "response_timeout_ms": timeout_ms, "db_restarted_before": db_restarted,
                     **res}
             (folder / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
             index.append(meta)
