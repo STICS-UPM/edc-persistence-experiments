@@ -1,0 +1,12 @@
+Reads by id (SELECT on one subject): Fuseki ms by background UPDATEs overlapping it
+  overlapping=0: n=221 median=8.0 ms
+  overlapping=1: n=181 median=32.0 ms
+  overlapping=2: n=97 median=31.0 ms
+  overlapping=3+: n=106 median=54.0 ms
+Catalogue writes (UPDATE of create/update): Fuseki ms by background UPDATEs overlapping it
+  overlapping=0: n=84 median=87.0 ms
+  overlapping=1: n=186 median=89.0 ms
+  overlapping=2: n=194 median=121.0 ms
+  overlapping=3: n=253 median=129.0 ms
+  overlapping=4+: n=1077 median=278.0 ms
+Background lease UPDATEs over the stack: 9.9/s, median 108 ms, update time per second 1.94 s/s
