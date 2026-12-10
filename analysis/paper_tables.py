@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Generate the LaTeX tables of the paper from the campaign results.
+
+Writes one .tex file per table into OUT_DIR (the paper repository's tables/ folder), to be
+included with \\input. Cells without data are printed as "--" (not measured yet) or with the
+reason (OOM, n/m = not measured, see D88). Every table states its data status in a comment.
+
+Tables
+  latency.tex    Table 3, RQ1: median latency (ms), base configuration S2/c1, L1 and L3.
+  factors.tex    RQ3: effect of size, concurrency and population (median ratio over pairs).
+  resources.tex  RQ2: CPU per request, memory, database size, load time, energy (TBD).
+  failures.tex   Negative results: blocks with failed or abandoned requests.
+  transfer.tex   Part C: transfer duration per back-end and payload (postponed, D88).
+
+Conventions (same as plan/abstract_numbers.py)
+  block latency  median of the successful measured requests (after the warm-up rows)
+  cell latency   mean over stacks of the block medians
+  ratios         per pair, then the median over pairs
+
+Usage: python3 analysis/paper_tables.py RESULTS_DIR OUT_DIR
+  RESULTS_DIR = experiments/ (contains main/, loads/, snapshots/)
+"""
+from __future__ import annotations
+
+import argparse
+import bisect
+import csv
+import json
+import re
+import statistics as st
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+BACKENDS = ("memory", "postgres", "triplestore")
+SHORT = {"memory": "Mem.", "postgres": "PG", "triplestore": "Triple"}
+RUN = re.compile(r"^(memory|postgres|triplestore)_L([123])_stack([123])$")
+ENTITIES = [("asset", "Asset"), ("policy", "Policy def."), ("contract-definition", "Contract def."),
+            ("negotiation", "Negotiation"), ("agreement", "Agreement"), ("transfer", "Transfer")]
+# RQ3 design (analysis/exploration/factor_effects.py): (size, level, concurrency), base first.
+FACTORS = {
+    "Entity size": [("S2", 2, 1), ("S1", 2, 1), ("S4", 2, 1)],
+    "Concurrency": [("S2", 2, 1), ("S2", 2, 8), ("S2", 2, 32)],
+    "Population": [("S2", 1, 1), ("S2", 2, 1), ("S2", 3, 1)],
+}
+LEVEL_LABEL = {1: "L1 (100)", 2: "L2 (10,000)", 3: "L3 (100,000)"}
+
+
+def runs(main: Path):
+    for d in sorted(main.iterdir()):
+        m = RUN.match(d.name)
+        if m and d.is_dir():
+            yield d, m.group(1), int(m.group(2)), int(m.group(3))
+
+
+def load_blocks(main: Path) -> list[dict]:
+    """One dict per block: meta.json plus median and failure counts from requests.jtl."""
+    out = []
+    for d, b, level, k in runs(main):
+        for meta_path in sorted(d.glob("*/meta.json")):
+            m = json.loads(meta_path.read_text())
+            m.update(run=d.name, backend=b, level=level, stack=k)
+            if "skipped" in m:
+                m["median"] = None
+                out.append(m)
+                continue
+            jtl = meta_path.parent / "requests.jtl"
+            if not jtl.exists():
+                continue
+            rows = list(csv.DictReader(jtl.open()))[m["warmup"]:]
+            ok = [int(r["elapsed"]) for r in rows if r["success"] == "true"]
+            m["median"] = st.median(ok) if ok else None
+            m["n_measured"] = len(rows)
+            m["n_failed"] = len(rows) - len(ok)
+            out.append(m)
+    return out
+
+
+def cell_medians(blocks):
+    """(backend, pair, size, level, conc) -> {stack: median} for blocks with a median."""
+    cells = defaultdict(dict)
+    for m in blocks:
+        if m.get("median") is not None:
+            key = (m["backend"], f"{m['entity']}_{m['operation']}", m["size"], m["level"],
+                   m["concurrency"])
+            cells[key][m["stack"]] = m["median"]
+    return cells
+
+
+def mean_cell(cells, *key):
+    v = cells.get(key)
+    return st.mean(v.values()) if v else None
+
+
+def fmt(v, digits=0):
+    return "--" if v is None else f"{v:,.{digits}f}".replace(",", "{,}")
+
+
+# ----------------------------------------------------------------------------- Table 3
+def latency_table(blocks, cells) -> str:
+    failed = {(m["backend"], f"{m['entity']}_{m['operation']}", m["level"])
+              for m in blocks if m["size"] == "S2" and m["concurrency"] == 1
+              and m.get("n_failed") and m.get("median") is not None}
+    all_failed = {(m["backend"], f"{m['entity']}_{m['operation']}", m["level"])
+                  for m in blocks if m["size"] == "S2" and m["concurrency"] == 1
+                  and m.get("n_measured") and m.get("median") is None}
+    stacks = {(m["backend"], m["level"]) for m in blocks}
+
+    def c(b, pair, level):
+        v = mean_cell(cells, b, pair, "S2", level, 1)
+        if v is None:
+            return "OOM" if (b, pair, level) in all_failed else "--"
+        return fmt(v) + ("$^*$" if (b, pair, level) in failed else "")
+
+    pairs = sorted({k[1] for k in cells})
+    lines = []
+    for ent, name in ENTITIES:
+        ops = [p for p in pairs if p.split("_", 1)[0] == ent]
+        for j, pair in enumerate(ops):
+            pg, tri = mean_cell(cells, "postgres", pair, "S2", 1, 1), mean_cell(cells, "triplestore", pair, "S2", 1, 1)
+            ratio = fmt(tri / pg, 1) if pg and tri else "--"
+            lines.append(f"{name if j == 0 else ''} & {pair.split('_', 1)[1]} & "
+                         + " & ".join(c(b, pair, 1) for b in BACKENDS) + f" & {ratio} & "
+                         + " & ".join(c(b, pair, 3) for b in BACKENDS) + r" \\")
+        lines.append(r"\midrule")
+    n_stacks = {lvl: sorted({len({m['stack'] for m in blocks if m['backend'] == b and m['level'] == lvl})
+                             for b in BACKENDS}) for lvl in (1, 3)}
+    return "\n".join([
+        f"% GENERATED by analysis/paper_tables.py on {date.today()} -- do not edit by hand.",
+        f"% Stacks per back-end: L1 {n_stacks[1]}, L3 {n_stacks[3]}.",
+        r"\begin{table}",
+        r"\caption{Median end-to-end latency (ms) at the base configuration (S2, one client). "
+        r"L1: 100 catalogue entities; L3: 100,000. Mean of the per-stack medians. "
+        r"$^*$ some requests of the block failed; OOM: every request failed, connector heap "
+        r"exhausted}\label{tab:latency}",
+        r"\centering\scriptsize", r"\setlength{\tabcolsep}{4pt}",
+        r"\begin{tabular}{@{}llrrrrrrr@{}}", r"\toprule",
+        r" & & \multicolumn{4}{c}{L1} & \multicolumn{3}{c}{L3}\\",
+        r"\cmidrule(lr){3-6}\cmidrule(l){7-9}",
+        r"Entity & Operation & Mem. & PG & Triple & T/PG & Mem. & PG & Triple\\", r"\midrule",
+        *lines[:-1], r"\bottomrule", r"\end{tabular}", r"\end{table}", ""])
+
+
+# ----------------------------------------------------------------------------- RQ3
+def factors_table(cells) -> str:
+    pairs = sorted({k[1] for k in cells})
+    rows = []
+    for factor, levels in FACTORS.items():
+        base = levels[0]
+        order = sorted(levels, key=lambda x: (x[0] if factor == "Entity size" else "", x[1], x[2]))
+        for j, lv in enumerate(order):
+            size, level, conc = lv
+            label = {"Entity size": size, "Concurrency": f"{conc} client{'s' if conc > 1 else ''}",
+                     "Population": LEVEL_LABEL[level]}[factor] + (" (base)" if lv == base else "")
+            out = []
+            for b in BACKENDS:
+                r = [mean_cell(cells, b, p, *lv[:1], lv[1], lv[2]) / mean_cell(cells, b, p, base[0], base[1], base[2])
+                     for p in pairs
+                     if mean_cell(cells, b, p, size, level, conc) and mean_cell(cells, b, p, *base)]
+                if b == "triplestore" and size == "S4":
+                    out.append("n/m")
+                else:
+                    out.append(fmt(st.median(r), 2) + f" ({len(r)})" if r else "--")
+            tp = [mean_cell(cells, "triplestore", p, size, level, conc) / mean_cell(cells, "postgres", p, size, level, conc)
+                  for p in pairs if mean_cell(cells, "triplestore", p, size, level, conc)
+                  and mean_cell(cells, "postgres", p, size, level, conc)]
+            tp_s = "n/m" if size == "S4" else (f"{fmt(st.median(tp), 1)} ({fmt(min(tp), 1)}--{fmt(max(tp), 1)})" if tp else "--")
+            rows.append(f"{factor if j == 0 else ''} & {label} & " + " & ".join(out) + f" & {tp_s}" + r" \\")
+        rows.append(r"\midrule")
+    return "\n".join([
+        f"% GENERATED by analysis/paper_tables.py on {date.today()} -- do not edit by hand.",
+        "% Ratio = latency at the level / latency at the base level, per pair; median over pairs",
+        "% (number of pairs in brackets). T/PG = triplestore/PostgreSQL per pair, median (range).",
+        "% n/m: triplestore S4 at L2 not measured (Fuseki OOM-killed in preparation, D88).",
+        r"\begin{table}",
+        r"\caption{Effect of each factor on latency, one factor varied at a time from the base "
+        r"(S2, one client; L2 for size and concurrency). Columns 3--5: median over pairs of the "
+        r"latency ratio to the base level (pairs). T/PG: median (range) over pairs of the "
+        r"triplestore/PostgreSQL ratio. n/m: not measured}\label{tab:factors-effect}",
+        r"\centering\scriptsize", r"\setlength{\tabcolsep}{4pt}",
+        r"\begin{tabular}{@{}llrrrr@{}}", r"\toprule",
+        r"Factor & Level & Mem. & PG & Triple & T/PG\\", r"\midrule",
+        *rows[:-1], r"\bottomrule", r"\end{tabular}", r"\end{table}", ""])
+
+
+# ----------------------------------------------------------------------------- RQ2
+class Samples:
+    """consumer and db rows of one resources.csv, sorted by time, for window queries."""
+
+    def __init__(self, path: Path):
+        self.rows = defaultdict(list)
+        with path.open(newline="") as fh:
+            for r in csv.DictReader(fh):
+                if r["label"] in ("consumer", "db"):
+                    self.rows[r["label"]].append((float(r["ts"]), int(r["cpu_ns"]), int(r["mem_bytes"])))
+        for v in self.rows.values():
+            v.sort()
+
+    def cpu_s(self, label, t0, t1):
+        v = self.rows.get(label)
+        if not v:
+            return None
+        ts = [x[0] for x in v]
+        i, j = bisect.bisect_left(ts, t0), bisect.bisect_right(ts, t1) - 1
+        if j <= i:
+            return None
+        return (v[j][1] - v[i][1]) / 1e9
+
+    def mem(self, label):
+        v = [x[2] for x in self.rows.get(label, []) if x[2] > 0]
+        return (st.mean(v) / 2**30, max(v) / 2**30) if v else (None, None)
+
+
+def resources_table(results: Path, blocks) -> str:
+    main = results / "main"
+    cpu = defaultdict(lambda: defaultdict(list))     # (b, level) -> label -> [ms per request]
+    mem = defaultdict(lambda: defaultdict(list))     # (b, level) -> label -> [(mean, peak)]
+    by_run = defaultdict(list)
+    for m in blocks:
+        if m.get("median") is not None and m["size"] == "S2" and m["concurrency"] == 1:
+            by_run[m["run"]].append(m)
+    for d, b, level, k in runs(main):
+        res = d / "resources.csv"
+        if not res.exists():
+            continue
+        s = Samples(res)
+        for label in ("consumer", "db"):
+            mem[(b, level)][label].append(s.mem(label))
+            per_pair = []
+            for m in by_run[d.name]:
+                c = s.cpu_s(label, m["jmeter_start"], m["jmeter_end"])
+                n = m.get("requests") or (m["warmup"] + m["measured"])
+                if c is not None and n:
+                    per_pair.append(1000 * c / n)
+            if per_pair:
+                cpu[(b, level)][label].append(st.median(per_pair))
+    snap = {}
+    for b in ("postgres", "triplestore"):
+        for level in (1, 2, 3):
+            f = results / "snapshots" / f"{b}_L{level}" / "snapshot.json"
+            if f.exists():
+                snap[(b, level)] = json.loads(f.read_text())["files"]["db"]["bytes"] / 2**20
+    load = defaultdict(list)
+    lt = Path(__file__).parent / "exploration" / "load_throughput.csv"
+    if lt.exists():
+        tot = defaultdict(float)
+        for r in csv.DictReader(lt.open()):
+            tot[(r["backend"], int(r["level"]), r["stack"])] += float(r["elapsed_s"])
+        for (b, level, _), v in tot.items():
+            load[(b, level)].append(v / 3600)
+
+    def mean_of(xs):
+        xs = [x for x in xs if x is not None]
+        return st.mean(xs) if xs else None
+
+    rows = []
+    for level in (1, 2, 3):
+        for j, b in enumerate(BACKENDS):
+            cc, cd = mean_of(cpu[(b, level)]["consumer"]), mean_of(cpu[(b, level)]["db"])
+            mc = [x for x in mem[(b, level)]["consumer"] if x[0] is not None]
+            md = [x for x in mem[(b, level)]["db"] if x[0] is not None]
+            mem_c = f"{fmt(st.mean(x[0] for x in mc), 2)} / {fmt(max(x[1] for x in mc), 2)}" if mc else "--"
+            mem_d = ("n/a" if b == "memory" else
+                     f"{fmt(st.mean(x[0] for x in md), 2)} / {fmt(max(x[1] for x in md), 2)}" if md else "--")
+            disk = "n/a" if b == "memory" else fmt(snap.get((b, level)))
+            ld = mean_of(load[(b, level)])
+            rows.append(f"{LEVEL_LABEL[level] if j == 0 else ''} & {SHORT[b]} & {fmt(cc, 1)} & "
+                        f"{'n/a' if b == 'memory' else fmt(cd, 1)} & {mem_c} & {mem_d} & {disk} & "
+                        f"{fmt(ld, 2)} & -- " + r"\\")
+        rows.append(r"\midrule")
+    return "\n".join([
+        f"% GENERATED by analysis/paper_tables.py on {date.today()} -- do not edit by hand.",
+        "% CPU: CPU time of the container in the JMeter window of each base block (S2, c1) divided",
+        "% by its requests (warm-up + measured), median over the 30 pairs, mean over stacks; it",
+        "% includes background work in that window (state machines, lease updates). Sampler: Docker",
+        "% stats API, 1 s (scripts/sample_resources.py). Memory: working set over the whole stack",
+        "% run (mean over stacks of the run mean / max over stacks of the run peak). DB size: data",
+        "% directory in the snapshot after loading (TDB2 compacted). Load: sum of the loader runs",
+        "% (analysis/exploration/load_throughput.csv). Energy/CO2: TODO, coefficients not fixed.",
+        r"\begin{table}",
+        r"\caption{Resource use per back-end and population level. CPU: median CPU time per "
+        r"request at the base configuration (ms). Memory: mean / peak working set over the stack "
+        r"run (GiB). DB size: database directory after loading (MiB). Load: time to load the "
+        r"population (h). n/a: no database container}\label{tab:resources}",
+        r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
+        r"\begin{tabular}{@{}llrrrrrrr@{}}", r"\toprule",
+        r" & & \multicolumn{2}{c}{CPU (ms/req.)} & \multicolumn{2}{c}{Memory (GiB)} & & & \\",
+        r"\cmidrule(lr){3-4}\cmidrule(lr){5-6}",
+        r"Level & Back-end & Conn. & DB & Conn. & DB & DB size & Load (h) & CO$_2$e (g)\\",
+        r"\midrule", *rows[:-1], r"\bottomrule", r"\end{tabular}", r"\end{table}", ""])
+
+
+# ----------------------------------------------------------------------------- failures
+def failures_table(blocks) -> str:
+    agg = defaultdict(lambda: {"blocks": 0, "with_fail": 0, "failed": 0, "measured": 0,
+                               "skipped": 0, "where": defaultdict(int)})
+    for m in blocks:
+        a = agg[(m["backend"], m["level"])]
+        a["blocks"] += 1
+        if "skipped" in m:
+            a["skipped"] += 1
+            a["where"][f"{m['entity']} {m['operation']} {m['size']}/c{m['concurrency']} (abandoned)"] += 1
+            continue
+        a["measured"] += m.get("n_measured", 0)
+        if m.get("n_failed"):
+            a["with_fail"] += 1
+            a["failed"] += m["n_failed"]
+            a["where"][f"{m['entity']} {m['operation']} {m['size']}/c{m['concurrency']}"] += m["n_failed"]
+    rows = []
+    for level in (1, 2, 3):
+        for b in BACKENDS:
+            a = agg.get((b, level))
+            if not a:
+                rows.append(f"{SHORT[b]} & L{level} & -- & -- & -- & --" + r" \\")
+                continue
+            top = sorted(a["where"].items(), key=lambda x: -x[1])[:3]
+            where = "; ".join(f"{w} ({n})" for w, n in top) or "--"
+            rows.append(f"{SHORT[b]} & L{level} & {a['with_fail']}/{a['blocks']} & "
+                        f"{a['failed']}/{a['measured']} & {a['skipped']} & {where}" + r" \\")
+    return "\n".join([
+        f"% GENERATED by analysis/paper_tables.py on {date.today()} -- do not edit by hand.",
+        "% All stacks pooled. Candidate for the supplemental material if pages run out.",
+        r"\begin{table}",
+        r"\caption{Failed requests per back-end and level, all stacks pooled. Blocks: blocks with "
+        r"at least one failed measured request / blocks run. Requests: failed / measured. "
+        r"Abandoned: blocks whose preparation did not finish. Main sources (failed requests)}"
+        r"\label{tab:failures}",
+        r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
+        r"\begin{tabular}{@{}llrrrp{5.2cm}@{}}", r"\toprule",
+        r"Back-end & Level & Blocks & Requests & Aband. & Main sources\\", r"\midrule",
+        *rows, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""])
+
+
+# ----------------------------------------------------------------------------- part C
+def transfer_table() -> str:
+    rows = [f"{SHORT[b]} & -- & -- & --" + r" \\" for b in BACKENDS]
+    return "\n".join([
+        f"% GENERATED by analysis/paper_tables.py on {date.today()} -- do not edit by hand.",
+        "% EMPTY: part C (scripts/transfer_control.py) postponed (D88).",
+        r"\begin{table}",
+        r"\caption{Control check: median duration (s) of the same HTTP-pull transfer with each "
+        r"back-end, by payload size}\label{tab:transfer}",
+        r"\centering\scriptsize",
+        r"\begin{tabular}{@{}lrrr@{}}", r"\toprule",
+        r"Back-end & 1\,KiB & 1\,MiB & 100\,MiB\\", r"\midrule",
+        *rows, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""])
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("results", type=Path)
+    ap.add_argument("out", type=Path)
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    blocks = load_blocks(a.results / "main")
+    cells = cell_medians(blocks)
+    for name, text in (("latency", latency_table(blocks, cells)), ("factors", factors_table(cells)),
+                       ("resources", resources_table(a.results, blocks)),
+                       ("failures", failures_table(blocks)), ("transfer", transfer_table())):
+        (a.out / f"{name}.tex").write_text(text)
+        print(f"wrote {a.out / name}.tex")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
