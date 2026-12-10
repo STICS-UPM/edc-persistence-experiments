@@ -5,6 +5,7 @@
 # (tests/) into launchers/triplestore/src/test.
 #
 #   runtime/triplestore/fetch_extension.sh            # then: docker compose --profile triplestore ...
+#   runtime/triplestore/fetch_extension.sh --rdf      # the triplestore-rdf variant (D92)
 #
 # Pinned commit: 70eb693 on branch fixes-2026-11-26 of STICS-UPM/triplestore-extension-connector.
 # It already contains what patches 0001 and 0002 did (0bc31a9, meeting of 2026-11-25), the
@@ -30,10 +31,17 @@ set -euo pipefail
 shopt -s nullglob
 
 REPO="${TRIPLESTORE_REPO:-https://github.com/STICS-UPM/triplestore-extension-connector.git}"
-COMMIT="${TRIPLESTORE_COMMIT:-70eb693a40113f23dd4c434b74b4c306c46853fc}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-TARGET="$HERE/../launchers/triplestore/src/main"
-TESTS="$HERE/../launchers/triplestore/src/test"
+# --rdf (D92): the triplestore-rdf variant, branch rdf-triples of the same repository, which also
+# writes each entity as RDF triples (on with edc.triplestore.rdf.enabled, set in docker-compose.yml).
+LAUNCHER=triplestore
+COMMIT="${TRIPLESTORE_COMMIT:-70eb693a40113f23dd4c434b74b4c306c46853fc}"
+if [ "${1:-}" = "--rdf" ]; then
+  LAUNCHER=triplestore-rdf
+  COMMIT="${TRIPLESTORE_RDF_COMMIT:-f492f325018c7220b25c50b2c2390f7d99442271}"
+fi
+TARGET="$HERE/../launchers/$LAUNCHER/src/main"
+TESTS="$HERE/../launchers/$LAUNCHER/src/test"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -74,4 +82,4 @@ cp -r "$HERE/tests/java" "$TESTS/"
     echo "patch: $(basename "$patch") sha256 $(sha256sum "$patch" | cut -d' ' -f1)"
   done
 } > "$TARGET/SOURCE.txt"
-echo "extension sources ready in launchers/triplestore/src/main ($(find "$TARGET/java" -name '*.java' | wc -l) files, $(find "$TESTS" -name '*.java' | wc -l) test files)"
+echo "extension sources ready in launchers/$LAUNCHER/src/main ($(find "$TARGET/java" -name '*.java' | wc -l) files, $(find "$TESTS" -name '*.java' | wc -l) test files)"

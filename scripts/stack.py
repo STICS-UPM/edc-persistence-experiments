@@ -43,7 +43,7 @@ CONSUMER_MGMT = "http://127.0.0.1:29193/management"
 PROVIDER_MGMT = "http://127.0.0.1:39193/management"
 PROVIDER_DSP = "http://edc-provider:19194/protocol/2025-1"
 PROVIDER_PROFILE = "provider-postgres"
-ALL_PROFILES = ("memory", "postgres", "triplestore", "provider-memory", "provider-postgres",
+ALL_PROFILES = ("memory", "postgres", "triplestore", "triplestore-rdf", "provider-memory", "provider-postgres",
                 "provider-triplestore")
 
 # Compose services per role. Database data directories: PostgreSQL's PGDATA default of the
@@ -52,6 +52,8 @@ BACKENDS = {
     "memory": {"consumer": "edc-memory"},
     "postgres": {"consumer": "edc-postgres", "db": "postgres"},
     "triplestore": {"consumer": "edc-triplestore", "db": "fuseki"},
+    # D92: same Fuseki, stores that also write RDF triples.
+    "triplestore-rdf": {"consumer": "edc-triplestore-rdf", "db": "fuseki"},
 }
 PROVIDER = {"provider": "edc-provider-postgres", "provider-db": "postgres-provider",
             "data-server": "data-server"}
@@ -242,7 +244,7 @@ def compact(backend: str) -> dict:
     consumer = BACKENDS[backend]["consumer"]
     t0 = time.monotonic()
     compose(*profiles(backend), "stop", consumer)
-    if backend == "triplestore":
+    if backend.startswith("triplestore"):
         base = "http://127.0.0.1:3030/$"
         task = json.loads(docker("exec", name, "curl", "-fsS", "-X", "POST",
                                  f"{base}/compact/edc?deleteOld=true", capture=True))
@@ -337,7 +339,7 @@ def cmd_load(a) -> int:
     # therefore loaded in --chunks parts, compacting after each part with the consumer stopped
     # (see compact()); between parts nothing is in flight, since every part waits for its
     # negotiations and transfers to reach a final state.
-    chunks = a.chunks if a.chunks is not None else (10 if a.backend == "triplestore" else 1)
+    chunks = a.chunks if a.chunks is not None else (10 if a.backend.startswith("triplestore") else 1)
     report["chunks"] = chunks
     report["chunk_compactions"] = []
     agreement = None

@@ -185,9 +185,32 @@ services:
       fuseki:
         condition: service_healthy
 
+  # D92: the same stores with edc.triplestore.rdf.enabled, which also write each entity as RDF
+  # triples (extension branch rdf-triples; sources via fetch_extension.sh --rdf). Same Fuseki.
+  edc-triplestore-rdf:
+    <<: *connector
+    profiles: ["triplestore-rdf"]
+    build:
+      context: .
+      args:
+        VARIANT: triplestore-rdf
+    image: edc-bench:triplestore-rdf
+    environment:
+      <<: *consumer-env
+      EDC_TRIPLESTORE_SPARQL_QUERY_ENDPOINT: "http://fuseki:3030/edc/query"
+      EDC_TRIPLESTORE_SPARQL_UPDATE_ENDPOINT: "http://fuseki:3030/edc/update"
+      EDC_TRIPLESTORE_CONTRACTDEFINITIONS_INDEX_GRAPH_IRI: "urn:edc:graph:contractdefinitions"
+      EDC_TRIPLESTORE_RDF_ENABLED: "true"
+    networks:
+      default:
+        aliases: ["edc-consumer"]
+    depends_on:
+      fuseki:
+        condition: service_healthy
+
   fuseki:
     <<: *fuseki
-    profiles: ["triplestore"]
+    profiles: ["triplestore", "triplestore-rdf"]
 
   # ---- provider: the counterpart for negotiations and transfers -------------------------
   edc-provider-memory:
