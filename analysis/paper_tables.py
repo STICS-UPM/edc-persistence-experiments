@@ -35,7 +35,8 @@ from pathlib import Path
 
 BACKENDS = ("memory", "postgres", "triplestore")
 # One name per back-end, used in every table and in the text (Sect. 5.2 defines them).
-SHORT = {"memory": "Baseline", "postgres": "PostgreSQL", "triplestore": "Triplestore"}
+SHORT = {"memory": "Baseline", "postgres": "PostgreSQL", "triplestore": "Triplestore",
+         "triplestore-rdf": "Triplestore (RDF)"}
 # Shared caption sentence so every table defines the back-ends with the same words.
 BACKEND_NOTE = (r"Baseline: EDC's in-memory stores; PostgreSQL: EDC's SQL stores on PostgreSQL; "
                 r"Triplestore: TriplEDC with the JSON layout on Fuseki/TDB2. ")
@@ -286,15 +287,17 @@ class Samples:
         return (st.mean(v) / 2**30, max(v) / 2**30) if v else (None, None)
 
 
-def resources_table(results: Path, blocks) -> str:
+def resources_table(results: Path, blocks, rdf_blocks=()) -> str:
     main = results / "main"
+    local = results / "local"
     cpu = defaultdict(lambda: defaultdict(list))     # (b, level) -> label -> [ms per request]
     mem = defaultdict(lambda: defaultdict(list))     # (b, level) -> label -> [(mean, peak)]
     by_run = defaultdict(list)
-    for m in blocks:
+    for m in list(blocks) + [x for x in rdf_blocks if x["backend"] == RDF]:
         if m.get("median") is not None and m["size"] == "S2" and m["concurrency"] == 1:
             by_run[m["run"]].append(m)
-    for d, b, level, k in runs(main):
+    all_runs = list(runs(main)) + (list(runs(local / "main", RUN_RDF)) if (local / "main").is_dir() else [])
+    for d, b, level, k in all_runs:
         res = d / "resources.csv"
         if not res.exists():
             continue
@@ -310,9 +313,9 @@ def resources_table(results: Path, blocks) -> str:
             if per_pair:
                 cpu[(b, level)][label].append(st.median(per_pair))
     snap = {}
-    for b in ("postgres", "triplestore"):
+    for b in ("postgres", "triplestore", RDF):
         for level in (1, 2, 3):
-            f = results / "snapshots" / f"{b}_L{level}" / "snapshot.json"
+            f = (local if b == RDF else results) / "snapshots" / f"{b}_L{level}" / "snapshot.json"
             if f.exists():
                 snap[(b, level)] = json.loads(f.read_text())["files"]["db"]["bytes"] / 2**20
     load = defaultdict(list)
@@ -323,6 +326,11 @@ def resources_table(results: Path, blocks) -> str:
             tot[(r["backend"], int(r["level"]), r["stack"])] += float(r["elapsed_s"])
         for (b, level, _), v in tot.items():
             load[(b, level)].append(v / 3600)
+    # RDF layout: same quantity (sum of the loader runs' elapsed_s) from its manifests
+    for level in (1, 2):
+        man = sorted((local / "loads" / f"{RDF}_L{level}").glob("20*_*.json"))
+        if man:
+            load[(RDF, level)].append(sum(json.loads(f.read_text()).get("elapsed_s") or 0 for f in man) / 3600)
 
     def mean_of(xs):
         xs = [x for x in xs if x is not None]
@@ -330,7 +338,7 @@ def resources_table(results: Path, blocks) -> str:
 
     rows = []
     for level in (1, 2, 3):
-        for j, b in enumerate(BACKENDS):
+        for j, b in enumerate(BACKENDS + ((RDF,) if cpu.get((RDF, level)) else ())):
             cc, cd = mean_of(cpu[(b, level)]["consumer"]), mean_of(cpu[(b, level)]["db"])
             mc = [x for x in mem[(b, level)]["consumer"] if x[0] is not None]
             md = [x for x in mem[(b, level)]["db"] if x[0] is not None]
@@ -352,14 +360,20 @@ def resources_table(results: Path, blocks) -> str:
         "% run (mean over stacks of the run mean / max over stacks of the run peak). DB size: data",
         "% directory in the snapshot after loading (TDB2 compacted). Load: sum of the loader runs",
         "% (analysis/exploration/load_throughput.csv). Energy/CO2: TODO, coefficients not fixed.",
+        "% Triplestore (RDF): experiments/local (D92, D93), stacks 1-2, L1 and L2 only; its L2 run has",
+        "% 90 blocks (S2, c1/c8/c32) against 114-138 for the others, which affects the run-wide memory.",
+        "% Triplestore CPU at L2-L3 includes the queued negotiation lookups of EDC's EDR store receiver",
+        "% (whole-graph reads with the JSON layout): analysis/exploration/edr_lookup_load.py (D95).",
         r"\begin{table}",
         r"\caption{Resource use per back-end and population level (L1: 100, L2: 10,000, L3: "
         r"100,000 catalogue entities). CPU: CPU time of the container per request at the base "
-        r"configuration, median over pairs, in milliseconds per request. Memory: mean / peak "
+        r"configuration, median over pairs, in milliseconds per request, including background work "
+        r"done in the measurement window (Sect.~\ref{sec:discussion}). Memory: mean / peak "
         r"working set of the container over the whole run, in GiB. Database size: data directory "
         r"after loading the population, in MiB. Load time: time to load the population, in hours. "
         r"CO$_2$e: estimated emissions, in grams. Connector: the measured EDC connector; Database: "
-        r"PostgreSQL or Fuseki. " + BACKEND_NOTE + r"n/a: the Baseline has no database container}"
+        r"PostgreSQL or Fuseki. " + BACKEND_NOTE + r"Triplestore (RDF): TriplEDC with the RDF layout, "
+        r"measured at L1 and L2 only. n/a: the Baseline has no database container}"
         r"\label{tab:resources}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
         r"\begin{tabular}{@{}llrrrrrrr@{}}", r"\toprule",
@@ -438,7 +452,7 @@ def main() -> int:
     rdf_blocks = blocks + load_blocks(a.results / "local" / "main", RUN_RDF)
     rdf_cells = cell_medians(rdf_blocks)
     for name, text in (("latency", latency_table(blocks, cells)), ("factors", factors_table(cells)),
-                       ("resources", resources_table(a.results, blocks)),
+                       ("resources", resources_table(a.results, blocks, rdf_blocks)),
                        ("failures", failures_table(blocks)), ("transfer", transfer_table()),
                        ("rdf", rdf_table(rdf_blocks, rdf_cells))):
         (a.out / f"{name}.tex").write_text(text)
