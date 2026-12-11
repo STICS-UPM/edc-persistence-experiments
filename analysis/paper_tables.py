@@ -869,7 +869,7 @@ def failures_table(blocks) -> str:
         r"Triplestore (RDF): TriplEDC with the RDF layout, measured at L1 and L2.}"
         r"\label{tab:failures}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
-        r"\begin{tabular}{@{}llrrrp{5.2cm}@{}}", r"\toprule",
+        r"\begin{tabular}{@{}llrrr>{\raggedright\arraybackslash}p{5.2cm}@{}}", r"\toprule",
         r"Back-end & Level & Blocks & Requests & Abandoned & Main sources\\", r"\midrule",
         *rows, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""])
 
