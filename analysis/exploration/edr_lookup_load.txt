@@ -1,0 +1,8 @@
+triplestore_L2_stack1        lookups  6254  median    3644 ms  busy  9.17 h of  8.50 h run  share of base-block windows   61 %  max concurrent 18
+triplestore_L2_stack2        lookups  6406  median    3426 ms  busy  9.83 h of  8.49 h run  share of base-block windows   67 %  max concurrent 18
+triplestore_L3_stack1        lookups   894  median   24260 ms  busy  7.04 h of  6.25 h run  share of base-block windows   77 %  max concurrent 3
+triplestore_L3_stack2        lookups  1336  median   27960 ms  busy 11.47 h of  8.94 h run  share of base-block windows   92 %  max concurrent 3
+triplestore-rdf_L1_stack1    lookups  1750  median      41 ms  busy  0.02 h of  1.64 h run  share of base-block windows    1 %  max concurrent 2
+triplestore-rdf_L1_stack2    lookups  1750  median      40 ms  busy  0.02 h of  1.65 h run  share of base-block windows    1 %  max concurrent 2
+triplestore-rdf_L2_stack1    lookups  5246  median      36 ms  busy  0.06 h of  4.59 h run  share of base-block windows    1 %  max concurrent 18
+triplestore-rdf_L2_stack2    lookups  5246  median      40 ms  busy  0.06 h of  4.81 h run  share of base-block windows    1 %  max concurrent 18

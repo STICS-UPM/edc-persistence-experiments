@@ -1,0 +1,22 @@
+# Agreements of finalized negotiations with their ODRL action, target and parties, and the
+# transfers started under each agreement: one query over three entity types of the connector's
+# state, stored by TriplEDC with the RDF layout (one named graph per entity).
+PREFIX edc:  <https://w3id.org/edc/v0.0.1/ns/>
+PREFIX odrl: <http://www.w3.org/ns/odrl/2/>
+SELECT ?agreement ?asset ?action ?assigner ?assignee (COUNT(DISTINCT ?transfer) AS ?transfers)
+WHERE {
+  GRAPH ?gn { ?negotiation a edc:ContractNegotiation ;
+                           edc:state "FINALIZED" ;
+                           edc:contractAgreementId ?agreementId ;
+                           edc:contractAgreement ?agreement . }
+  GRAPH ?ga { ?agreement edc:policy ?policy .
+              ?policy a odrl:Agreement ;
+                      odrl:target ?asset ;
+                      odrl:assigner ?assigner ;
+                      odrl:assignee ?assignee ;
+                      odrl:permission/odrl:action ?action . }
+  OPTIONAL { GRAPH ?gt { ?transfer a edc:TransferProcess ;
+                                   edc:contractId ?agreementId . } }
+}
+GROUP BY ?agreement ?asset ?action ?assigner ?assignee
+ORDER BY DESC(?transfers)

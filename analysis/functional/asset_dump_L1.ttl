@@ -1,0 +1,31 @@
+# Asset bg-asset-000039 in the RDF layout (snapshot triplestore-rdf_L1, TriplEDC f492f32), dumped 2026-12-11.
+# Entity graph <urn:edc:index:assets:urn:edc:asset:bg-asset-000039>:
+<urn:edc:asset:bg-asset-000039>
+        a       <https://w3id.org/edc/v0.0.1/ns/Asset>;
+        <https://w3id.org/edc/v0.0.1/ns/dataAddress>
+                [ a       <https://w3id.org/edc/v0.0.1/ns/DataAddress>;
+                  <https://w3id.org/edc/v0.0.1/ns/baseUrl>
+                          "http://bench-data:8080/assets/bg-asset-000039";
+                  <https://w3id.org/edc/v0.0.1/ns/type>
+                          "HttpData"
+                ];
+        <https://w3id.org/edc/v0.0.1/ns/properties>
+                [ <https://w3id.org/edc/v0.0.1/ns/contenttype>
+                          "application/json";
+                  <https://w3id.org/edc/v0.0.1/ns/description>
+                          "county \"quoted value\" count count municipality address register record line one\nline two use region data report health education café, año, Žilina, über number income area forest number site tab\tseparated source record year land value permit path C:\\data\\file.csv measure address annual level district income \"quoted value\" environment level zone dataset estimate county line one\nline two transport transport school city data number café, año, Žilina, über building station budget open monthly count tab\tseparated map count county network unit value path C:\\data\\file.csv open service number market building education \"quoted value\" environment health district rate network period line one\nline two period population address period period municipality café, año, Žilina, über district address register climate service survey tab\tseparated record population city field unit field path C:\\data\\file.csv office tax record survey network station \"quoted value\" water road municipality population zone area line one\nline two dataset measure facility income population measure café, año, Žilina, über source environment list open energy code tab\tseparated network road district number source count path C:\\data\\file.csv number total data public building rate \"quoted value\" number municipality monthly building road population line one\nline two area population count municipality census health café, año, Žilina, über station unit zone site code value tab\tseparated period service use annual income traffic path C:\\data\\file.csv report code city report facility use \"quoted value\" census public health estimate education county line one\nline two access census tax water report municipalityxxxxxxxxxxxxxxx";
+                  <https://w3id.org/edc/v0.0.1/ns/id>
+                          "bg-asset-000039";
+                  <https://w3id.org/edc/v0.0.1/ns/name>
+                          "Benchmark asset bg-asset-000039";
+                  <https://w3id.org/edc/v0.0.1/ns/version>
+                          "1.0.0"
+                ] .
+
+# Meta-subject in the type graph <urn:edc:index:assets>:
+<urn:edc:index:assets:urn:edc:asset:bg-asset-000039>
+        a       <https://w3id.org/edc/v0.0.1/ns/Asset>;
+        <https://w3id.org/edc/v0.0.1/ns/json11Serialization>
+                "{\"id\":\"bg-asset-000039\",\"createdAt\":1796936011729,\"participantContextId\":\"bench-consumer\",\"properties\":{\"https://w3id.org/edc/v0.0.1/ns/version\":\"1.0.0\",\"https://w3id.org/edc/v0.0.1/ns/name\":\"Benchmark asset bg-asset-000039\",\"https://w3id.org/edc/v0.0.1/ns/description\":\"county \\\"quoted value\\\" count count municipality address register record line one\\nline two use region data report health education café, año, Žilina, über number income area forest number site tab\\tseparated source record year land value permit path C:\\\\data\\\\file.csv measure address annual level district income \\\"quoted value\\\" environment level zone dataset estimate county line one\\nline two transport transport school city data number café, año, Žilina, über building station budget open monthly count tab\\tseparated map count county network unit value path C:\\\\data\\\\file.csv open service number market building education \\\"quoted value\\\" environment health district rate network period line one\\nline two period population address period period municipality café, año, Žilina, über district address register climate service survey tab\\tseparated record population city field unit field path C:\\\\data\\\\file.csv office tax record survey network station \\\"quoted value\\\" water road municipality population zone area line one\\nline two dataset measure facility income population measure café, año, Žilina, über source environment list open energy code tab\\tseparated network road district number source count path C:\\\\data\\\\file.csv number total data public building rate \\\"quoted value\\\" number municipality monthly building road population line one\\nline two area population count municipality census health café, año, Žilina, über station unit zone site code value tab\\tseparated period service use annual income traffic path C:\\\\data\\\\file.csv report code city report facility use \\\"quoted value\\\" census public health estimate education county line one\\nline two access census tax water report municipalityxxxxxxxxxxxxxxx\",\"https://w3id.org/edc/v0.0.1/ns/id\":\"bg-asset-000039\",\"https://w3id.org/edc/v0.0.1/ns/contenttype\":\"application/json\"},\"privateProperties\":{},\"dataplaneMetadata\":null,\"dataAddress\":{\"properties\":{\"https://w3id.org/edc/v0.0.1/ns/type\":\"HttpData\",\"https://w3id.org/edc/v0.0.1/ns/baseUrl\":\"http://bench-data:8080/assets/bg-asset-000039\"}}}";
+        <https://w3id.org/edc/v0.0.1/ns/unfoldedArtefact>
+                <urn:edc:asset:bg-asset-000039> .

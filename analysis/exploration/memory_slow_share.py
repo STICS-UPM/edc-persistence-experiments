@@ -33,7 +33,7 @@ def main():
                 v = [int(r["elapsed"]) for r in list(csv.DictReader((d / "requests.jtl").open()))[m["warmup"]:]]
                 slow = [x for x in v if x >= SLOW_MS]
                 fast = [x for x in v if x < SLOW_MS]
-                print(f"{pair},{level},{stack},{len(v)},{len(slow) / len(v):.2f},"
+                print(f"{pair},{level},{stack},{len(v)},{len(slow) / len(v):.4f},"
                       f"{st.median(slow) if slow else ''},{st.median(fast) if fast else ''},{st.median(v)}")
 
 
