@@ -1,0 +1,18 @@
+read by id
+  lease updates overlapping 0  EDR scan no   n=  692  median    7.0 ms
+  lease updates overlapping 0  EDR scan yes  n= 1120  median    6.0 ms
+  lease updates overlapping 1  EDR scan no   n= 1397  median   28.0 ms
+  lease updates overlapping 1  EDR scan yes  n= 1909  median   24.0 ms
+  lease updates overlapping 2  EDR scan no   n= 1611  median   30.0 ms
+  lease updates overlapping 2  EDR scan yes  n= 2105  median   27.0 ms
+  lease updates overlapping 3+  EDR scan no   n= 2973  median   32.0 ms
+  lease updates overlapping 3+  EDR scan yes  n= 3009  median   28.0 ms
+request UPDATE
+  lease updates overlapping 0  EDR scan no   n=  253  median   78.0 ms
+  lease updates overlapping 0  EDR scan yes  n=  533  median   72.0 ms
+  lease updates overlapping 1  EDR scan no   n=  415  median   83.0 ms
+  lease updates overlapping 1  EDR scan yes  n=  792  median   84.0 ms
+  lease updates overlapping 2  EDR scan no   n=  555  median  119.0 ms
+  lease updates overlapping 2  EDR scan yes  n= 1074  median  117.5 ms
+  lease updates overlapping 3+  EDR scan no   n= 4434  median  288.5 ms
+  lease updates overlapping 3+  EDR scan yes  n= 6264  median  298.0 ms
