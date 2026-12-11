@@ -374,7 +374,7 @@ def volume_table(blocks, results: Path) -> str:
         r"configuration, stack) combinations; Warm-up and Measured: requests sent, warm-up "
         r"requests discarded; Failed: measured requests that failed; Window: time inside the "
         r"blocks' measurement windows, in hours; Run: elapsed time of the measurement runs, in "
-        r"hours (population loading not included, see Table~\ref{tab:resources})}\label{tab:volume}",
+        r"hours (population loading not included, see Tables~\ref{tab:load} and~\ref{tab:resources})}\label{tab:volume}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
         r"\begin{tabular}{@{}llrrrrrrrrr@{}}", r"\toprule",
         r"Back-end & Level & Stacks & Pairs & Configs & Blocks & Warm-up & Measured & Failed & Window (h) & Run (h)\\",
@@ -832,8 +832,10 @@ def failures_table(blocks) -> str:
             a["where"][f"{m['entity']} {m['operation']} {PAPER_SIZE.get(m['size'], m['size'])}/c{m['concurrency']}"] += m["n_failed"]
     rows = []
     for level in (1, 2, 3):
-        for b in BACKENDS:
+        for b in (*BACKENDS, RDF):
             a = agg.get((b, level))
+            if not a and b == RDF:
+                continue  # the RDF layout was measured at L1 and L2 only
             if not a:
                 rows.append(f"{SHORT[b]} & L{level} & -- & -- & -- & --" + r" \\")
                 continue
@@ -849,7 +851,8 @@ def failures_table(blocks) -> str:
         r"the run of one configuration (pair, size, concurrency). Blocks: blocks with at least one "
         r"failed measured request / blocks run. Requests: failed / measured requests. Abandoned: "
         r"blocks whose preparation did not finish. Main sources: pair and configuration "
-        r"(size/clients) with the number of failed requests. " + BACKEND_NOTE.strip() + "}"
+        r"(size/clients) with the number of failed requests. " + BACKEND_NOTE +
+        r"Triplestore (RDF): TriplEDC with the RDF layout, measured at L1 and L2.}"
         r"\label{tab:failures}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
         r"\begin{tabular}{@{}llrrrp{5.2cm}@{}}", r"\toprule",
@@ -884,7 +887,7 @@ def main() -> int:
     rdf_cells = cell_medians(rdf_blocks)
     for name, text in (("latency", latency_table(blocks, cells)), ("factors", factors_table(rdf_cells)),
                        ("resources", resources_table(a.results, blocks, rdf_blocks)),
-                       ("failures", failures_table(blocks)), ("transfer", transfer_table()),
+                       ("failures", failures_table(rdf_blocks)), ("transfer", transfer_table()),
                        ("rdf", rdf_table(rdf_blocks, rdf_cells))):
         (a.out / f"{name}.tex").write_text(text)
         print(f"wrote {a.out / name}.tex")
