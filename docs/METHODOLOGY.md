@@ -70,3 +70,14 @@ The paper states each change where it applies; failed runs are kept.
 - RDF layout: measured at L1 and L2 with S2 only, on a separate machine together with a new
   run of the JSON layout (`docs/RUN_TRIPLESTORE_RDF.md`).
 - Energy and emissions: estimated after the campaign from the resource samples, as above.
+
+## Baseline lock behavior
+
+EDC's in-memory stores guard each store with one lock. Every polling iteration of a state
+machine takes it to scan and sort the entities and lease the next batch
+(`InMemoryStatefulEntityStore.java:76-88` in EDC 0.15.1), so a lease-taking command (terminate,
+suspend) either finds the lock free and returns within a few milliseconds, or waits while an
+iteration holds it. At L3, 24 % and 64 % of the negotiation terminate requests are slow
+(≥ 50 ms) in the two stacks, with medians of 4 and 200 ms (Table S9 of the supplemental
+material, from `analysis/exploration/memory_slow_share.csv`), and 13 requests failed with
+HTTP 500 after the lock's 1 s timeout.
