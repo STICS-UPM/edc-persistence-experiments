@@ -797,7 +797,7 @@ def resources_table(results: Path, blocks, rdf_blocks=()) -> str:
         r"\caption{Resource use per back-end and population level (L1: 100, L2: 10,000, L3: "
         r"100,000 catalogue entities). CPU: CPU time of the container per request at the base "
         r"configuration, median over pairs, in milliseconds per request, including background work "
-        r"done in the measurement window (Sect.~\ref{sec:discussion}). Memory: mean / peak "
+        r"done in the measurement window (Sect.~\ref{sec:rq2}). Memory: mean / peak "
         r"working set of the container over the whole run, in GiB. Database size: data directory "
         r"after loading the population, in MiB. Load time: time to load the population, in hours. "
         r"Energy and CO$_2$e: estimated for the connector and database containers per 1,000 requests at the "
