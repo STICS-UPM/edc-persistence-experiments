@@ -157,11 +157,12 @@ def latency_table(blocks, cells) -> str:
         f"% Stacks per back-end: L1 {n_stacks[1]}, L3 {n_stacks[3]}.",
         r"\begin{table}",
         r"\caption{End-to-end latency per entity--operation pair at the base configuration "
-        r"(entity size S2, one client), at population levels L1 (100 catalogue entities) and "
+        r"(entity size S2, one client), at population levels L1 (100 catalog entities) and "
         r"L3 (100,000). Each value is the median latency of the measured requests of one stack, "
         r"averaged over stacks, in milliseconds. " + BACKEND_NOTE +
         r"Ratio: Triplestore latency divided by PostgreSQL latency at the same level. "
-        r"$^*$: some requests failed; OOM: every request failed (connector heap exhausted)}"
+        r"$^*$: some requests failed; OOM: every request failed (connector heap exhausted); --: no Ratio, "
+        r"since no Triplestore request succeeded}"
         r"\label{tab:latency}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{4pt}",
         r"\begin{tabular}{@{}llrrrrrrrr@{}}", r"\toprule",
@@ -199,7 +200,7 @@ def rdf_table(blocks, cells) -> str:
         f"% Stacks at L2: {n_stacks}. Triplestore (RDF): extension f492f32, experiments/local/main (D92, D93).",
         r"\begin{table}",
         r"\caption{End-to-end latency of the two layouts of TriplEDC at population level L2 (10,000 "
-        r"catalogue entities, 1,000 negotiations and transfers), entity size S2, with one and 32 "
+        r"catalog entities, 1,000 negotiations and transfers), entity size S2, with one and 32 "
         r"clients. Each value is the median latency of the measured requests of one stack, averaged "
         r"over stacks, in milliseconds. PostgreSQL: EDC's SQL stores; Triplestore: TriplEDC with the "
         r"JSON layout; Triplestore (RDF): TriplEDC with the RDF layout. "
@@ -260,7 +261,7 @@ def factors_table(cells) -> str:
         r"the number of pairs (1.00 = no change). Ratio columns: Triplestore and Triplestore (RDF) "
         r"latency divided by PostgreSQL latency at that level, median (min--max) over pairs. " + BACKEND_NOTE +
         r"Triplestore (RDF): TriplEDC with the RDF layout, measured at L1 and L2 with S2. " +
-        r"n/m: not measured}\label{tab:factors-effect}",
+        r"n/m: not measured. Entity size is not varied for the six lists, which send no entity body}\label{tab:factors-effect}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{2.5pt}",
         r"\begin{tabular}{@{}llrrrrrr@{}}", r"\toprule",
         r" & & & & & Triplestore & \multicolumn{2}{c}{Ratio ($\times$)}\\",
@@ -289,8 +290,8 @@ def full_table(blocks, backend) -> str:
         keys = sorted((k for k in by if k[:3] == (size, level, conc)), key=lambda k: (order[k[3]], k[4]))
         if not keys:
             continue
-        lines.append(r"\midrule" + "\n" + rf"\multicolumn{{15}}{{@{{}}l}}{{\textit{{L{level}, "
-                     rf"{PAPER_SIZE[size]}, {conc} client{'s' if conc > 1 else ''}}}}}\\")
+        lines.append(r"\midrule" + "\n" + rf"\multicolumn{{15}}{{@{{}}l}}{{L{level}, "
+                     rf"{PAPER_SIZE[size]}, {conc} client{'s' if conc > 1 else ''}}}\\")
         for k in keys:
             ms = sorted(by[k], key=lambda m: m["stack"])
             ok = [m for m in ms if m.get("median") is not None]
@@ -303,11 +304,12 @@ def full_table(blocks, backend) -> str:
                 return fmt(st.mean(v)) if v else "--"
             med = fmt(st.mean(m["median"] for m in ok)) if ok else "OOM"
             per = {m["stack"]: m["median"] for m in ok}
-            sv = [fmt(per.get(i)) if i in per else "--" for i in (1, 2)]
+            measured = {m["stack"] for m in ms}
+            sv = [fmt(per[i]) if i in per else ("--" if i in measured else "n/m") for i in (1, 2)]
             spread = fmt(max(per.values()) / min(per.values()), 2) if len(per) > 1 and min(per.values()) else "--"
             mx = max((m["pct"]["max"] for m in ok if "pct" in m), default=None)
             lines.append(f"{names[k[3]]} & {k[4]} & {len(ms)} & {n:,} & {f} & {avg('p5')} & {avg('p25')} & "
-                         f"\\textbf{{{med}}} & {avg('p75')} & {avg('p95')} & {avg('p99')} & {fmt(mx)} & "
+                         f"{med} & {avg('p75')} & {avg('p95')} & {avg('p99')} & {fmt(mx)} & "
                          f"{sv[0]} & {sv[1]} & {spread}".replace(",", "{,}").replace("{{,}}", "{,}") + r" \\")
     label = SHORT[backend]
     return "\n".join([
@@ -322,12 +324,13 @@ def full_table(blocks, backend) -> str:
         r"averaged over stacks; Med.: the median, averaged over stacks, which is the value used in "
         r"the other tables; Max: highest latency of any stack. Stk1, Stk2: median of stack 1 and "
         r"stack 2; Max/min: highest divided by lowest stack median. All latencies in milliseconds. "
-        r"OOM: every request failed (connector heap exhausted)}"
+        r"OOM: every request failed (connector heap exhausted); --: no value, since no request "
+        r"succeeded or, for Max/min, only one stack has a median; n/m: stack not measured}"
         rf"\label{{tab:full-{backend}}}\\",
         r"\toprule",
         r"Entity & Operation & Stk & Req. & Fail & p5 & p25 & Med. & p75 & p95 & p99 & Max & Stk1 & Stk2 & Max/min\\",
         r"\midrule\endfirsthead",
-        rf"\multicolumn{{15}}{{@{{}}l}}{{\textit{{Table~\ref{{tab:full-{backend}}} (continued)}}}}\\",
+        rf"\multicolumn{{15}}{{@{{}}l}}{{Table~\ref{{tab:full-{backend}}} (continued)}}\\",
         r"\toprule",
         r"Entity & Operation & Stk & Req. & Fail & p5 & p25 & Med. & p75 & p95 & p99 & Max & Stk1 & Stk2 & Max/min\\",
         r"\midrule\endhead",
@@ -414,17 +417,17 @@ def load_table() -> str:
         "% Source: analysis/exploration/load_throughput.csv (load_throughput.py over experiments/loads).",
         r"\begin{table}",
         r"\caption{Loading of the background population through the Management API (8 parallel "
-        r"workers; negotiations and transfers by real DSP exchanges). Catalogue and Contracts: "
-        r"entities of each catalogue type, and negotiations and transfers, loaded at the level. "
+        r"workers; negotiations and transfers by real exchanges of the Dataspace Protocol, DSP). Catalog and Contracts: "
+        r"entities of each catalog type, and negotiations and transfers, loaded at the level. "
         r"Rates in entities per second, mean over loader runs; Load: total loading time in hours; "
         r"Trend: change of the duration of a chunk from one chunk to the next, in \%, for the "
-        r"chunked Triplestore loads (negative: chunks get faster). " + BACKEND_NOTE +
+        r"chunked Triplestore loads (negative: chunks get faster; --: not applicable, load not chunked). " + BACKEND_NOTE +
         r"}\label{tab:load}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{1.8pt}",
         r"\begin{tabular}{@{}llrrrrrrrrl@{}}", r"\toprule",
         r" & & & & \multicolumn{5}{c}{Rate (entities/s)} & & \\",
         r"\cmidrule(lr){5-9}",
-        r"Back-end & Level & Catalogue & Contracts & " + " & ".join(n for _, n in LOAD_ENT)
+        r"Back-end & Level & Catalog & Contracts & " + " & ".join(n for _, n in LOAD_ENT)
         + r" & Load (h) & Trend (\%)\\", r"\midrule", *out, r"\bottomrule", r"\end{tabular}",
         r"\end{table}", ""])
 
@@ -452,8 +455,8 @@ def replication_table(cells) -> str:
         r"\begin{table}",
         r"\caption{Agreement between the two stacks. For each configuration measured in both "
         r"stacks, the higher stack median divided by the lower one (1.00: identical). Configs: "
-        r"configurations with two stacks; Median and P90 of that quotient; $>$1.25 and $>$2: share "
-        r"of configurations above it, in \%; Highest: the largest quotient and its configuration. "
+        r"configurations with two stacks; Median and P90 (90th percentile) of that quotient; $>$1.25 and $>$2: share "
+        r"of configurations above it, in \%; Highest: the largest quotient and its configuration (pair, size, c$n$: $n$ clients). "
         + BACKEND_NOTE + r"}\label{tab:replication}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
         r"\begin{tabular}{@{}llrrrrrl@{}}", r"\toprule",
@@ -561,13 +564,15 @@ def contention_table() -> str:
         *out, r"\bottomrule", r"\end{tabular}", r"\end{table}", ""])
 
 
-def factor_pairs_table(cells) -> str:
+def factor_pairs_table(cells, blocks=()) -> str:
     """Effect of each factor level on every pair and back-end (the per-pair data of Table factors)."""
     cols = [("S1", ("S1", 2, 1), ("S2", 2, 1)), ("S3", ("S4", 2, 1), ("S2", 2, 1)),
             ("8 cl.", ("S2", 2, 8), ("S2", 2, 1)), ("32 cl.", ("S2", 2, 32), ("S2", 2, 1)),
             ("L2/L1", ("S2", 2, 1), ("S2", 1, 1)), ("L3/L1", ("S2", 3, 1), ("S2", 1, 1))]
     pairs = sorted({k[1] for k in cells})
     order = {e: i for i, (e, _) in enumerate(ENTITIES)}
+    all_failed = {(m["backend"], f"{m['entity']}_{m['operation']}", m["size"], m["level"], m["concurrency"])
+                  for m in blocks if m.get("n_measured") and m.get("median") is None}
     out = []
     for pair in sorted(pairs, key=lambda q: (order[q.split("_", 1)[0]], q)):
         e, o = pair.split("_", 1)
@@ -575,7 +580,14 @@ def factor_pairs_table(cells) -> str:
             vals = []
             for _, lv, base in cols:
                 a, c = mean_cell(cells, b, pair, *lv), mean_cell(cells, b, pair, *base)
-                vals.append(fmt(a / c, 2) if a and c else "--")
+                if a and c:
+                    vals.append(fmt(a / c, 2))
+                elif pair in PAGED and lv[0] != "S2":
+                    vals.append("--")      # lists send no entity body: size does not apply
+                elif any((b, pair, *x) in all_failed for x in (lv, base)):
+                    vals.append("OOM")
+                else:
+                    vals.append("n/m")
             out.append(f"{dict(ENTITIES)[e] if j == 0 else ''} & {o if j == 0 else ''} & {SHORT[b]} & "
                        + " & ".join(vals) + r" \\")
         out.append(r"\midrule")
@@ -587,10 +599,11 @@ def factor_pairs_table(cells) -> str:
         r"at the base level of the same back-end and pair (the per-pair values behind "
         r"Table~\ref{tab:factors-effect}). S1, S3: entity size at L2 with one client, against S2; "
         r"8 and 32 cl.: clients at L2 and S2, against one; L2/L1 and L3/L1: population at S2 with "
-        r"one client, against L1. --: not measured}\label{tab:factor-pairs}\\",
+        r"one client, against L1. --: not applicable (a list sends no entity body, so its size is not "
+        r"varied); n/m: not measured; OOM: every request failed at that level}\label{tab:factor-pairs}\\",
         r"\toprule", r"Entity & Operation & Back-end & S1 & S3 & 8 cl. & 32 cl. & L2/L1 & L3/L1\\",
         r"\midrule\endfirsthead",
-        r"\multicolumn{9}{@{}l}{\textit{Table~\ref{tab:factor-pairs} (continued)}}\\",
+        r"\multicolumn{9}{@{}l}{Table~\ref{tab:factor-pairs} (continued)}\\",
         r"\toprule", r"Entity & Operation & Back-end & S1 & S3 & 8 cl. & 32 cl. & L2/L1 & L3/L1\\",
         r"\midrule\endhead", r"\bottomrule\endfoot",
         *out[:-1], r"\end{longtable}", r"\endgroup", ""])
@@ -795,11 +808,11 @@ def resources_table(results: Path, blocks, rdf_blocks=()) -> str:
         "% (whole-graph reads with the JSON layout): analysis/exploration/edr_lookup_load.py (D95).",
         r"\begin{table}",
         r"\caption{Resource use per back-end and population level (L1: 100, L2: 10,000, L3: "
-        r"100,000 catalogue entities). CPU: CPU time of the container per request at the base "
+        r"100,000 catalog entities). CPU: CPU time of the container per request at the base "
         r"configuration, median over pairs, in milliseconds per request, including background work "
         r"done in the measurement window (Sect.~\ref{sec:rq2}). Memory: mean / peak "
-        r"working set of the container over the whole run, in GiB. Database size: data directory "
-        r"after loading the population, in MiB. Load time: time to load the population, in hours. "
+        r"working set of the container over the whole run, in GiB (1\,GiB = 2$^{30}$ bytes). Database size: data directory "
+        r"after loading the population, in MiB (1\,MiB = 2$^{20}$ bytes). Load time: time to load the population, in hours. "
         r"Energy and CO$_2$e: estimated for the connector and database containers per 1,000 requests at the "
         r"base configuration, from CPU time and working set with the model of Green Algorithms~\cite{lannelongue2021green} "
         r"(Sect.~\ref{sec:metrics}). Connector: the measured EDC connector; Database: "
@@ -837,12 +850,12 @@ def failures_table(blocks) -> str:
             if not a and b == RDF:
                 continue  # the RDF layout was measured at L1 and L2 only
             if not a:
-                rows.append(f"{SHORT[b]} & L{level} & -- & -- & -- & --" + r" \\")
+                rows.append(f"{SHORT[b]} & L{level} & n/m & n/m & n/m & n/m" + r" \\")
                 continue
             top = sorted(a["where"].items(), key=lambda x: -x[1])[:3]
-            where = "; ".join(f"{w} ({n})" for w, n in top) or "--"
+            where = "; ".join(f"{w} ({n})" for w, n in top) or "none"
             rows.append(f"{SHORT[b]} & L{level} & {a['with_fail']}/{a['blocks']} & "
-                        f"{a['failed']}/{a['measured']} & {a['skipped']} & {where}" + r" \\")
+                        f"{fmt(a['failed'])}/{fmt(a['measured'])} & {a['skipped']} & {where}" + r" \\")
     return "\n".join([
         f"% GENERATED by analysis/paper_tables.py on {date.today()} -- do not edit by hand.",
         "% All stacks pooled. Candidate for the supplemental material if pages run out.",
@@ -851,7 +864,7 @@ def failures_table(blocks) -> str:
         r"the run of one configuration (pair, size, concurrency). Blocks: blocks with at least one "
         r"failed measured request / blocks run. Requests: failed / measured requests. Abandoned: "
         r"blocks whose preparation did not finish. Main sources: pair and configuration "
-        r"(size/clients) with the number of failed requests. " + BACKEND_NOTE +
+        r"(size/c$n$, where $n$ is the number of clients) with the number of failed requests. " + BACKEND_NOTE +
         r"Triplestore (RDF): TriplEDC with the RDF layout, measured at L1 and L2.}"
         r"\label{tab:failures}",
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{3pt}",
@@ -896,7 +909,7 @@ def main() -> int:
                      ("contention", contention_table)):
         (a.out / f"{name}.tex").write_text(fn())
     (a.out / "replication.tex").write_text(replication_table(rdf_cells))
-    (a.out / "factor_pairs.tex").write_text(factor_pairs_table(rdf_cells))
+    (a.out / "factor_pairs.tex").write_text(factor_pairs_table(rdf_cells, rdf_blocks))
     (a.out / "order.tex").write_text(order_table(rdf_cells))
     (a.out / "rdf_classes.tex").write_text(rdf_classes_table(rdf_cells))
     for b in BACKENDS + (RDF,):
