@@ -389,7 +389,7 @@ def latency_figure(cells, path):
     backends = ("memory", "postgres", "triplestore")
     marker = {"memory": "o", "postgres": "s", "triplestore": "^"}
     offset = {"memory": -0.22, "postgres": 0.0, "triplestore": 0.22}
-    fig, ax = plt.subplots(figsize=(4.8, 5.6))
+    fig, ax = plt.subplots(figsize=(4.8, 4.5))
     for b in backends:
         for lvl in (1, 3):
             xs, ys = [], []
@@ -415,7 +415,7 @@ def latency_figure(cells, path):
                        markeredgecolor="#555555", label="L1 (100)"),
                 Line2D([], [], linestyle="none", marker="o", markersize=5, markerfacecolor="white",
                        markeredgecolor="#555555", label="L3 (100,000)")]
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.45, 1.07), ncol=5, frameon=False,
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.45, 1.08), ncol=5, frameon=False,
               handletextpad=0.2, columnspacing=0.8)
     fig.tight_layout()
     fig.savefig(path)
