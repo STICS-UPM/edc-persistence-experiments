@@ -8,6 +8,7 @@ experiments/local/main for TriplEDC with the RDF layout) and writes one PDF per 
 The figures are candidates for review: none is cited in the body of the paper yet.
 
   box_L{1,2,3}.pdf      latency of every measured request per pair, base size and one client
+  latency_L1_L3.pdf     median latency per pair, three back-ends, L1 and L3 (replaces Table 4, D111)
   ratio_pairs.pdf       Triplestore/PostgreSQL and Triplestore (RDF)/PostgreSQL median ratio per pair
   population.pdf        median latency vs population level for the nine whole-graph pairs
   concurrency.pdf       median latency factor vs clients, per back-end (median and IQR over pairs)
@@ -377,6 +378,50 @@ def bars(ax, groups, ylabel, title, fmt):
     ax.grid(axis="x", visible=False)
 
 
+def latency_figure(cells, path):
+    """Median latency per pair for Baseline, PostgreSQL and Triplestore at L1 (filled) and L3 (hollow).
+
+    Replaces Table 4 of the paper (plan D111): one row per pair, the three back-ends side by side
+    with their own marker shape, log x axis. A missing point means no successful request."""
+    from matplotlib.lines import Line2D
+    labels = [f"{ENT[e]} {o}".replace("read-negotiation", "read neg.") for e, ops in PAIRS for o in ops]
+    keys = [f"{e}_{o}" for e, ops in PAIRS for o in ops]
+    backends = ("memory", "postgres", "triplestore")
+    marker = {"memory": "o", "postgres": "s", "triplestore": "^"}
+    offset = {"memory": -0.22, "postgres": 0.0, "triplestore": 0.22}
+    fig, ax = plt.subplots(figsize=(4.8, 5.6))
+    for b in backends:
+        for lvl in (1, 3):
+            xs, ys = [], []
+            for i, k in enumerate(keys):
+                v = pt.mean_cell(cells, b, k, "S2", lvl, 1)
+                if v:
+                    xs.append(v)
+                    ys.append(i + offset[b])
+            ax.scatter(xs, ys, marker=marker[b], s=15, linewidth=0.8, zorder=3,
+                       facecolor=COLOR[b] if lvl == 1 else "white", edgecolor=COLOR[b])
+    for i in range(len(keys)):
+        if i % 2 == 0:
+            ax.axhspan(i - 0.5, i + 0.5, color="#f3f3f3", zorder=0, linewidth=0)
+    ax.set_xscale("log")
+    ax.set_yticks(range(len(keys)))
+    ax.set_yticklabels(labels)
+    ax.set_ylim(len(keys) - 0.5, -0.5)
+    ax.grid(axis="y", visible=False)
+    ax.set_xlabel("Median end-to-end latency (ms, log scale); S2, one client")
+    handles = [Line2D([], [], linestyle="none", marker=marker[b], markersize=5, markerfacecolor=COLOR[b],
+                      markeredgecolor=COLOR[b], label=NAME[b]) for b in backends]
+    handles += [Line2D([], [], linestyle="none", marker="o", markersize=5, markerfacecolor="#555555",
+                       markeredgecolor="#555555", label="L1 (100)"),
+                Line2D([], [], linestyle="none", marker="o", markersize=5, markerfacecolor="white",
+                       markeredgecolor="#555555", label="L3 (100,000)")]
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.45, 1.07), ncol=5, frameon=False,
+              handletextpad=0.2, columnspacing=0.8)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def main() -> int:
     global RESULTS, OUT
     RESULTS, OUT = Path(sys.argv[1]), Path(sys.argv[2])
@@ -387,6 +432,7 @@ def main() -> int:
     for lvl in (1, 2, 3):
         box_figure(rdf_blocks, lvl, OUT / f"box_L{lvl}.pdf")
     ratio_figure(cells, OUT / "ratio_pairs.pdf")
+    latency_figure(cells, OUT / "latency_L1_L3.pdf")
     population_figure(cells, OUT / "population.pdf")
     factor_figure(cells, [("S2", 2, 1), ("S2", 2, 8), ("S2", 2, 32)], ["1", "8", "32"],
                   "Concurrent clients (S2, L2)", OUT / "concurrency.pdf")
