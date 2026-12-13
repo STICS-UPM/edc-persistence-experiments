@@ -7,7 +7,8 @@ reason (OOM, n/m = not measured, see D88). Every table states its data status in
 
 Tables
   latency.tex    Table 3, RQ1: median latency (ms), base configuration S2/c1, L1 and L3.
-  factors.tex    RQ3: effect of size, concurrency and population (median ratio over pairs).
+  factors.tex    effect of size and concurrency (median ratio over pairs); Table 6 of the paper.
+  factors_population.tex  effect of population (median ratio over pairs); Table S16 of the supplement.
   resources.tex  RQ2: CPU per request, memory, database size, load time, energy (TBD).
   failures.tex   Negative results: blocks with failed or abandoned requests.
   rdf.tex        RDF approach of TriplEDC vs JSON approach and PostgreSQL, L2 S2, 1 and 32 clients.
@@ -218,10 +219,15 @@ def rdf_table(blocks, cells) -> str:
 
 
 # ----------------------------------------------------------------------------- RQ3
-def factors_table(cells) -> str:
+def factors_table(cells, which=("Entity size", "Concurrency")) -> str:
+    """Median effect of each factor level. The paper body shows size and concurrency (Table 6);
+    the population rows go to the supplement (Table S16), since Fig. 5 shows the population (D111)."""
     pairs = sorted({k[1] for k in cells})
     rows = []
+    population = which == ("Population",)
     for factor, levels in FACTORS.items():
+        if factor not in which:
+            continue
         base = levels[0]
         order = sorted(levels, key=lambda x: (x[0] if factor == "Entity size" else "", x[1], x[2]))
         for j, lv in enumerate(order):
@@ -253,15 +259,17 @@ def factors_table(cells) -> str:
         "% (number of pairs in brackets). Ratio = Triplestore/PostgreSQL per pair, median (range).",
         "% n/m: Triplestore S3 (S4 in the data) at L2 not measured (Fuseki OOM-killed in preparation, D88).",
         r"\begin{table}",
-        r"\caption{Effect of entity size, concurrency and population on latency. One factor is "
-        r"varied at a time from the base configuration (S2, one client, L2; for population the "
-        r"base level is L1). Baseline, PostgreSQL "
+        (r"\caption{Effect of population on latency, from the base level L1 (S2, one client). Baseline, PostgreSQL "
+         if population else
+         r"\caption{Effect of entity size and concurrency on latency. One factor is "
+         r"varied at a time from the base configuration (S2, one client, L2). Baseline, PostgreSQL ") +
         r"and Triplestore columns: for each pair, latency at the level divided by latency at the "
         r"base level of the same back-end; the table gives the median over pairs and, in brackets, "
         r"the number of pairs (1.00 = no change). Ratio columns: Triplestore and Triplestore (RDF) "
         r"latency divided by PostgreSQL latency at that level, median (min--max) over pairs. " + BACKEND_NOTE +
         r"Triplestore (RDF): TriplEDC with the RDF approach, measured at L1 and L2 with S2. " +
-        r"n/m: not measured. Entity size is not varied for the six lists, which send no entity body}\label{tab:factors-effect}",
+        r"n/m: not measured." + ("}\\label{tab:factors-population}" if population else
+        r" Entity size is not varied for the six lists, which send no entity body}\label{tab:factors-effect}"),
         r"\centering\scriptsize", r"\setlength{\tabcolsep}{2.5pt}",
         r"\begin{tabular}{@{}llrrrrrr@{}}", r"\toprule",
         r" & & & & & Triplestore & \multicolumn{2}{c}{Ratio ($\times$)}\\",
@@ -910,6 +918,7 @@ def main() -> int:
     rdf_blocks = blocks + load_blocks(a.results / "local" / "main", RUN_RDF)
     rdf_cells = cell_medians(rdf_blocks)
     for name, text in (("latency", latency_table(blocks, cells)), ("factors", factors_table(rdf_cells)),
+                       ("factors_population", factors_table(rdf_cells, ("Population",))),
                        ("resources", resources_table(a.results, blocks, rdf_blocks)),
                        ("failures", failures_table(rdf_blocks)), ("transfer", transfer_table()),
                        ("rdf", rdf_table(rdf_blocks, rdf_cells))):
