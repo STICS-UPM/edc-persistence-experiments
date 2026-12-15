@@ -152,7 +152,7 @@ def ratio_figure(cells, path):
 
 
 def population_figure(cells, path):
-    fig, axes = plt.subplots(3, 3, figsize=(7.2, 6.0), sharex=True)
+    fig, axes = plt.subplots(3, 3, figsize=(7.2, 4.6), sharex=True)
     for ax, k in zip(axes.flat, WHOLE_GRAPH):
         for b in ORDER:
             pts = [(lvl, pt.mean_cell(cells, b, k, "S2", lvl, 1)) for lvl in (1, 2, 3)]
@@ -164,8 +164,7 @@ def population_figure(cells, path):
         ax.set_yscale("log")
         ax.set_xticks([1, 2, 3])
         ax.set_xticklabels(["L1", "L2", "L3"])
-    for ax in axes[:, 0]:
-        ax.set_ylabel("Median latency (ms, log)")
+    axes[1, 0].set_ylabel("Median latency (ms, log scale)")  # one label: three overlap at this height
     h, l = axes.flat[0].get_legend_handles_labels()
     fig.legend(h, l, loc="upper center", ncol=4, frameon=False)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
@@ -389,7 +388,7 @@ def latency_figure(cells, path):
     backends = ("memory", "postgres", "triplestore")
     marker = {"memory": "o", "postgres": "s", "triplestore": "^"}
     offset = {"memory": -0.22, "postgres": 0.0, "triplestore": 0.22}
-    fig, ax = plt.subplots(figsize=(4.8, 4.5))
+    fig, ax = plt.subplots(figsize=(4.8, 3.7))
     for b in backends:
         for lvl in (1, 3):
             xs, ys = [], []
