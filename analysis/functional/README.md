@@ -6,12 +6,13 @@ entity in its own named graph: finalized negotiations, their agreements with the
 
 Run on 2026-12-11 against the snapshots of experiments/local/snapshots (TriplEDC f492f32,
 Fuseki 6.2.0), stack restored with `python3 scripts/stack.py restore triplestore-rdf --from ...`,
-query sent with `run_query.sh` (three runs each; the CSV keeps the last one):
+L3 run on 2026-12-17 against the converted snapshot (CONVERSION.md); query sent with `run_query.sh` (three runs each; the CSV keeps the last one):
 
 | Population | Rows (agreements) | Action | Transfers counted | Fuseki time, three runs |
 |---|---|---|---|---|
 | L1 (`agreements_odrl_L1.csv`) | 101 | odrl:use (all) | 100, all under the benchmark's shared agreement | 0.15, 0.25, 0.23 s |
 | L2 (`agreements_odrl_L2.csv`) | 997 | odrl:use (all) | 1,000, all under the benchmark's shared agreement | 4.44 (first), 1.72, 1.30 s |
+| L3 (`agreements_odrl_L3.csv`) | 10,001 | odrl:use (all) | 10,000, all under the benchmark's shared agreement | 16.69 (first), 9.61, 8.51 s |
 
 L2 has 1,001 negotiations: 997 FINALIZED (returned) and 4 TERMINATED (not returned).
 The same question cannot be asked in SPARQL with the JSON layout, where the policy is a JSON

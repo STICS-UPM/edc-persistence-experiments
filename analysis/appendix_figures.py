@@ -13,7 +13,7 @@ The figures are candidates for review: none is cited in the body of the paper ye
   population.pdf        median latency vs population level for the nine whole-graph pairs
   concurrency.pdf       median latency factor vs clients, per back-end (median and IQR over pairs)
   size.pdf              median latency factor vs entity size, per back-end
-  rdf_speedup.pdf       JSON layout / RDF layout latency per pair at L1 and L2
+  rdf_speedup.pdf       JSON layout / RDF layout latency per pair at L1 and L2 (L3 not drawn)
   cpu.pdf               CPU time per request of connector and database, per back-end and level
   contention.pdf        Fuseki time of reads and updates by overlapping lease updates
   disk_load.pdf         database size and population loading time
@@ -414,7 +414,7 @@ def latency_figure(cells, path):
                        markeredgecolor="#555555", label="L1 (100)"),
                 Line2D([], [], linestyle="none", marker="o", markersize=5, markerfacecolor="white",
                        markeredgecolor="#555555", label="L3 (100,000)")]
-    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.45, 1.08), ncol=5, frameon=False,
+    ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.38, 1.08), ncol=5, frameon=False,
               handletextpad=0.2, columnspacing=0.8)
     fig.tight_layout()
     fig.savefig(path)
