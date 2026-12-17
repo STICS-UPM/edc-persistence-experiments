@@ -407,7 +407,7 @@ def latency_figure(cells, path):
     ax.set_yticklabels(labels)
     ax.set_ylim(len(keys) - 0.5, -0.5)
     ax.grid(axis="y", visible=False)
-    ax.set_xlabel("Median end-to-end latency (ms, log scale); S2, one client")
+    ax.set_xlabel("Median end-to-end latency (ms, log scale)")
     handles = [Line2D([], [], linestyle="none", marker=marker[b], markersize=5, markerfacecolor=COLOR[b],
                       markeredgecolor=COLOR[b], label=NAME[b]) for b in backends]
     handles += [Line2D([], [], linestyle="none", marker="o", markersize=5, markerfacecolor="#555555",
