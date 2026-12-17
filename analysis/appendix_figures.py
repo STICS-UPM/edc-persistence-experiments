@@ -229,7 +229,7 @@ def rdf_speedup_figure(cells, path):
     ax.set_yticks(range(len(keys)))
     ax.set_yticklabels(labels)
     ax.invert_yaxis()
-    ax.set_xlabel("Speed-up of the RDF layout: JSON-layout median / RDF-layout median (log); S2, one client")
+    ax.set_xlabel("Speed-up: literal-based median latency / RDF-native median latency (log)")
     ax.legend(title="Level", loc="lower right", frameon=False)
     ax.text(0.99, 0.01, "shaded: queries translated to SPARQL", transform=ax.transAxes, ha="right",
             va="bottom", fontsize=6)
