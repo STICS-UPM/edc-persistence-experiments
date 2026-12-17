@@ -1,0 +1,4 @@
+# Name of every asset, read from the RDF triples of the RDF-native approach (Sect. 3.5 of the paper).
+PREFIX edc: <https://w3id.org/edc/v0.0.1/ns/>
+SELECT ?asset ?name WHERE { GRAPH ?g {
+  ?asset a edc:Asset ; edc:properties/edc:name ?name . } }

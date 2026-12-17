@@ -17,3 +17,14 @@ L3 run on 2026-12-17 against the converted snapshot (CONVERSION.md); query sent 
 L2 has 1,001 negotiations: 997 FINALIZED (returned) and 4 TERMINATED (not returned).
 The same question cannot be asked in SPARQL with the JSON layout, where the policy is a JSON
 literal of the agreement's meta-subject.
+
+## Name of every asset (`asset_names.rq`)
+
+The two-line query of Sect. 3.5 of the paper reads the name of every asset from the RDF triples
+of the RDF-native approach (`edc:properties/edc:name`). Run on 2026-12-17 against the L1 snapshot
+(`experiments/local/snapshots/triplestore-rdf_L1`), restored with `scripts/stack.py restore`, with
+`run_query.sh` (three runs; the CSV keeps the last one):
+
+| Population | Rows (assets) | Fuseki time, three runs |
+|---|---|---|
+| L1 (`asset_names_L1.csv`) | 100 | 0.32 (first), 0.09, 0.05 s |
