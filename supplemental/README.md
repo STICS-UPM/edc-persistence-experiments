@@ -8,11 +8,11 @@ table of the paper.
 | Path | What it holds |
 |---|---|
 | `code/benchmark.tar` | The benchmark: runtime (Docker Compose), data generator, workloads, resource sampler, functional check, analysis scripts |
-| `experiments/main/<run>/` | Baseline, PostgreSQL and Triplestore (JSON layout) runs: 2 stacks x 3 population levels |
-| `experiments/local/main/<run>/` | Triplestore (RDF layout) runs: 2 stacks x levels L1 and L2 |
+| `experiments/main/<run>/` | Baseline, PostgreSQL and Literal-based runs: 2 stacks x 3 population levels |
+| `experiments/local/main/<run>/` | RDF-native runs: 2 stacks x levels L1 to L3 (the L3 population converted offline from the Literal-based one) |
 | `experiments/<...>/<run>/<block>/requests.jtl` | Every request of a block (JMeter CSV): timestamp, latency (ms), response code, warm-up or measured label |
 | `experiments/<...>/<run>/<block>/meta.json` | Configuration of the block (entity, operation, size, clients), population before it, measurement window |
-| `experiments/<...>/<run>/resources.csv` | CPU time and memory of each container, sampled about once per second (Docker stats API). Containers outside the benchmark runtime are renamed `host-other-N` |
+| `experiments/<...>/<run>/resources.csv` | CPU time and memory of each container, sampled about once per second (Docker Engine API). Containers outside the benchmark runtime are renamed `host-other-N` |
 | `experiments/loads/`, `experiments/local/loads/` | Manifests of the population loader (counts, sizes, elapsed time) |
 | `experiments/snapshots/`, `experiments/local/snapshots/` | Size of each database data directory after loading |
 | `static-analysis/parameters.md` (`.csv`) | The 54 candidate parameters of persistence time, with file:line pointers to EDC v0.15.1 and TriplEDC |

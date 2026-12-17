@@ -1,26 +1,49 @@
-# EDC Persistence Experiments
+# TriplEDC Evaluation
 
-A reproducible test bench to characterize how the persistence layer of an EDC
-connector behaves when assets are registered, and to compare stores: a
-baseline, the PostgreSQL store used by our INESData connectors, and the SPARQL
-triplestore extension
-([STICS-UPM/triplestore-extension-connector](https://github.com/STICS-UPM/triplestore-extension-connector)).
+Code of the evaluation of [TriplEDC](https://github.com/STICS-UPM/triplestore-extension-connector)
+(DOI [10.5281/zenodo.25341509](https://doi.org/10.5281/zenodo.25341509)), an extension that allows
+any triplestore with a SPARQL 1.1 endpoint to persist the entities of an Eclipse Dataspace
+Components (EDC) 0.15.1 connector. It compares four persistence back-ends of the connector:
 
-The goal is not to register N assets once, but to measure how latency,
-throughput, errors, and consistency respond to controlled factors, and to
-compare those responses across stores against the baseline.
+| Back-end | Persistence |
+|---|---|
+| Baseline | EDC's in-memory stores |
+| PostgreSQL | EDC's SQL extension on PostgreSQL 16.10 |
+| Literal-based | TriplEDC v0.1.0 on Apache Jena Fuseki 6.2.0 (each entity as one JSON-LD literal) |
+| RDF-native | TriplEDC v0.2.0 on Apache Jena Fuseki 6.2.0 (each entity also as RDF triples in its own named graph) |
 
-> **Status: work in progress.** The design below is being refined with the
-> paper's authors. First target: baseline (in-memory persistence) vs
-> PostgreSQL, both on a vanilla EDC 0.15.1 runtime (`runtime/`). Assets are
-> synthetic, with sizes calibrated on a real catalogue.
+In the code and the raw data the back-ends are called `memory`, `postgres`, `triplestore` and
+`triplestore-rdf`, and the entity size S3 of the paper is called `S4`.
+
+## Supplemental material and data
+
+| What | Where |
+|---|---|
+| Supplemental material of the paper (design, functional check, setup, every result per pair and configuration, parameters) | [`supplemental/TriplEDC-supplemental-material.pdf`](supplemental/TriplEDC-supplemental-material.pdf) |
+| Raw measurements (CC BY 4.0) | DOI [10.5281/zenodo.25344319](https://doi.org/10.5281/zenodo.25344319) |
+| This code, archived | DOI [10.5281/zenodo.25341659](https://doi.org/10.5281/zenodo.25341659) |
+| Method: factors, metrics, energy model | [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) |
+| Functional check (41 steps) | [`docs/background_and_functional_check.md`](docs/background_and_functional_check.md), reports in [`results/functional-check`](results/functional-check) |
+| Parameters that can change the time of an operation | [`supplemental/static-analysis`](supplemental/static-analysis) |
+| Running the RDF-native back-end | [`docs/RUN_TRIPLESTORE_RDF.md`](docs/RUN_TRIPLESTORE_RDF.md) |
+
+Every table and figure of the paper and of the supplemental material is rebuilt from the raw
+measurements, extracted at the root of this repository, with:
+
+```bash
+python3 analysis/paper_tables.py experiments OUT_DIR
+python3 analysis/appendix_figures.py experiments OUT_DIR
+```
+
+[REPRODUCING.md](./REPRODUCING.md) gives the steps to run the bench on your own machine.
+
+## History
 
 This repository started as a folder of the
 [STICS dataspace framework](https://github.com/STICS-UPM/stics-dataspace-framework)
-(`validation/performance/triplestore_concurrency/`) and was moved here to keep
-the experiments separate from the framework.
-
-To run everything on your own machine, follow [REPRODUCING.md](./REPRODUCING.md).
+(`validation/performance/triplestore_concurrency/`). The sections below describe the first pilot
+of the bench (baseline vs PostgreSQL, October 2026); the campaign of the paper extends it as
+described in [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md).
 
 ## Experimental Design
 
